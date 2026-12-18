@@ -35,12 +35,10 @@ struct ContentView: View {
     @State private var remarkText = ""
     @State private var showScanLogin = false
     @State private var showDouyinLogin = false
-    @State private var showExportAsk = false
-    @State private var backupPwd = ""
+    @State private var showExportSheet = false
     @State private var showImportPicker = false
     @State private var pendingImportText = ""
-    @State private var showImportAsk = false
-    @State private var importPwd = ""
+    @State private var showImportPassword = false
     @State private var backupMsg = ""
 
     private let numberFormatter: NumberFormatter = {
@@ -167,37 +165,48 @@ struct ContentView: View {
         loginSaved = "已添加并启用账号 \(clean["account"] ?? "")，重开游戏后生效"
     }
 
-    private func addScannedAccount(fpid: String, token: String, nick: String) {
+    private func socialLabel(_ s: String) -> String {
+        let v = s.lowercased()
+        if v.contains("wx") || v.contains("wechat") || v.contains("weixin") { return "微信" }
+        if v.contains("tt") || v.contains("dy") || v.contains("douyin") { return "抖音" }
+        return s
+    }
+
+    private func addScannedAccount(fpid: String, token: String, nick: String, social: String) {
         var list = TokenStore.accounts()
         if let idx = list.firstIndex(where: { $0.account == fpid }) {
             list[idx].sdkToken = token
+            list[idx].social = social
             if list[idx].remark.isEmpty && !nick.isEmpty { list[idx].remark = nick }
         } else {
-            list.append(TokenStore.Account(account: fpid, sdkToken: token, remark: nick))
+            list.append(TokenStore.Account(account: fpid, sdkToken: token, remark: nick, social: social))
         }
         TokenStore.saveAccounts(list)
         TokenStore.setActive(fpid)
         accounts = list
         activeAccount = fpid
-        loginSaved = "扫码成功，已启用账号 \(fpid)"
+        loginSaved = "扫码成功（\(socialLabel(social))），已启用账号 \(fpid)"
     }
 
-    private func doExport() {
-        let pwd = backupPwd.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func doExport(_ picked: [TokenStore.Account], _ pwd: String) {
         guard pwd.count >= 6 else { backupMsg = "密码至少 6 位"; return }
-        let list = TokenStore.accounts()
-        guard !list.isEmpty else { backupMsg = "还没有账号可导出"; return }
-        do {
-            let text = try AccountBackup.exportPayload(list, password: pwd)
-            let df = DateFormatter()
-            df.dateFormat = "yyyyMMdd_HHmmss"
-            let name = "accounts_\(df.string(from: Date())).wjdrpkg"
-            let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            backupMsg = "已生成 \(name)，请选择保存/分享位置"
-            shareFile(url)
-        } catch {
-            backupMsg = "导出失败：" + error.localizedDescription
+        guard !picked.isEmpty else { backupMsg = "请至少选择一个账号"; return }
+        backupMsg = "正在加密导出…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let text = try AccountBackup.exportPayload(picked, password: pwd)
+                let df = DateFormatter()
+                df.dateFormat = "yyyyMMdd_HHmmss"
+                let name = "accounts_\(df.string(from: Date())).wjdrpkg"
+                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                DispatchQueue.main.async {
+                    backupMsg = "已导出 \(picked.count) 个账号：\(name)"
+                    shareFile(url)
+                }
+            } catch {
+                DispatchQueue.main.async { backupMsg = "导出失败：" + error.localizedDescription }
+            }
         }
     }
 
@@ -218,38 +227,44 @@ struct ContentView: View {
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
                 pendingImportText = text
-                importPwd = ""
-                showImportAsk = true
+                showImportPassword = true
             } else {
                 backupMsg = "读取文件失败"
             }
         }
     }
 
-    private func doImport() {
-        let pwd = importPwd.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func doImport(pwd: String) {
         if pendingImportText.hasPrefix("TMFACCOUNTS1") {
             backupMsg = "暂不支持 .tmfaccounts，请导出 .wjdrpkg 再导入"
             return
         }
         guard pwd.count >= 6 else { backupMsg = "密码至少 6 位"; return }
-        do {
-            let imported = try AccountBackup.importAccounts(pendingImportText, password: pwd)
-            if imported.isEmpty { backupMsg = "备份里没有可用账号"; return }
-            var list = TokenStore.accounts()
-            for im in imported {
-                if let idx = list.firstIndex(where: { $0.account == im.account }) {
-                    list[idx].sdkToken = im.sdkToken
-                    if list[idx].remark.isEmpty { list[idx].remark = im.remark }
-                } else {
-                    list.append(im)
+        backupMsg = "正在解密导入…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let imported = try AccountBackup.importAccounts(pendingImportText, password: pwd)
+                var list = TokenStore.accounts()
+                var wx = 0, dy = 0
+                for im in imported {
+                    let lab = socialLabel(im.social ?? "")
+                    if lab == "微信" { wx += 1 } else if lab == "抖音" { dy += 1 }
+                    if let idx = list.firstIndex(where: { $0.account == im.account }) {
+                        list[idx].sdkToken = im.sdkToken
+                        if let sc = im.social, !sc.isEmpty { list[idx].social = sc }
+                        if list[idx].remark.isEmpty { list[idx].remark = im.remark }
+                    } else {
+                        list.append(im)
+                    }
                 }
+                TokenStore.saveAccounts(list)
+                DispatchQueue.main.async {
+                    accounts = list
+                    backupMsg = "已导入 \(imported.count) 个账号（微信 \(wx)，抖音 \(dy)）"
+                }
+            } catch {
+                DispatchQueue.main.async { backupMsg = "导入失败（密码错误或文件损坏）" }
             }
-            TokenStore.saveAccounts(list)
-            accounts = list
-            backupMsg = "已导入 \(imported.count) 个账号"
-        } catch {
-            backupMsg = "导入失败（密码错误或文件损坏）"
         }
     }
 
@@ -507,39 +522,6 @@ struct ContentView: View {
                 }
             }
             Section {
-                Button { showScanLogin = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "qrcode.viewfinder").font(.system(size: 22))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("微信扫码上号").font(.system(size: 15, weight: .semibold))
-                            Text("用另一台手机微信扫码确认，自动获取账号").font(.caption2).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
-                    }
-                }
-                Divider()
-                Button { showDouyinLogin = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "music.note").font(.system(size: 22))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("抖音扫码上号").font(.system(size: 15, weight: .semibold))
-                            Text("用另一台手机抖音扫码确认，自动获取账号").font(.caption2).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
-                    }
-                }
-                .sheet(isPresented: $showDouyinLogin) {
-                    DouyinScanView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick) }
-                }
-            }
-            .alert("导出备份", isPresented: $showExportAsk) {
-                TextField("设置备份密码（至少 6 位）", text: $backupPwd)
-                Button("导出") { doExport() }
-                Button("取消", role: .cancel) { }
-            } message: { Text("用这个密码加密账号文件，导入时需要输入同样的密码") }
-            Section {
                 HStack {
                     Text("我的账号").font(.footnote).foregroundColor(.secondary)
                     Spacer()
@@ -550,7 +532,7 @@ struct ContentView: View {
                     VStack(spacing: 8) {
                         Image(systemName: "person.badge.plus").font(.system(size: 32)).foregroundColor(.secondary)
                         Text("还没有账号").font(.footnote).foregroundColor(.secondary)
-                        Text("在下方粘贴「账号----token」即可添加").font(.caption2).foregroundColor(.secondary)
+                        Text("在下方扫码或粘贴「账号----token」添加").font(.caption2).foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
@@ -567,6 +549,10 @@ struct ContentView: View {
                                 if a.account == activeAccount {
                                     Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
                                         .background(Color.green.opacity(0.28)).cornerRadius(4)
+                                }
+                                if let sc = a.social, !sc.isEmpty {
+                                    Text(socialLabel(sc)).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color.blue.opacity(0.22)).cornerRadius(4)
                                 }
                             }
                             if !a.remark.isEmpty {
@@ -598,6 +584,37 @@ struct ContentView: View {
                 Button("取消", role: .cancel) { }
             }
             Section {
+                Button { showScanLogin = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "qrcode.viewfinder").font(.system(size: 22))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("微信扫码上号").font(.system(size: 15, weight: .semibold))
+                            Text("用另一台手机微信扫码确认，自动获取账号").font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                .sheet(isPresented: $showScanLogin) {
+                    ScanLoginView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick, social: "wx") }
+                }
+                Divider()
+                Button { showDouyinLogin = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "music.note").font(.system(size: 22))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("抖音扫码上号").font(.system(size: 15, weight: .semibold))
+                            Text("用另一台手机抖音扫码确认，自动获取账号").font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                .sheet(isPresented: $showDouyinLogin) {
+                    DouyinScanView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick, social: "tt") }
+                }
+            }
+            Section {
                 Text("添加账号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
                 ZStack(alignment: .topLeading) {
                     if loginJSON.isEmpty {
@@ -613,16 +630,12 @@ struct ContentView: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
-                Text("格式：账号----token；也支持完整 loginauth 行")
-                    .font(.caption2).foregroundColor(.secondary)
+                Text("格式：账号----token；也支持完整 loginauth 行").font(.caption2).foregroundColor(.secondary)
                 HStack(spacing: 8) {
-                    Button {
-                        if let s = UIPasteboard.general.string { loginJSON = s }
-                    } label: { Label("粘贴", systemImage: "doc.on.clipboard") }
+                    Button { if let s = UIPasteboard.general.string { loginJSON = s } } label: { Label("粘贴", systemImage: "doc.on.clipboard") }
                         .buttonStyle(.bordered).controlSize(.small)
                     if !loginJSON.isEmpty {
-                        Button("清空") { loginJSON = "" }
-                            .buttonStyle(.bordered).controlSize(.small)
+                        Button("清空") { loginJSON = "" }.buttonStyle(.bordered).controlSize(.small)
                     }
                     Spacer()
                     Button { saveLogin() } label: { Label("添加并保存", systemImage: "plus.circle.fill") }
@@ -635,29 +648,27 @@ struct ContentView: View {
                     }
                 }
             }
-            .alert("导入备份", isPresented: $showImportAsk) {
-                TextField("输入备份密码", text: $importPwd)
-                Button("导入") { doImport() }
-                Button("取消", role: .cancel) { }
-            } message: { Text("请输入导出时设置的密码") }
             Section {
                 Text("账号备份（.wjdrpkg 加密，与安卓版通用）").font(.footnote).foregroundColor(.secondary)
                 HStack(spacing: 10) {
-                    Button { backupPwd = ""; showExportAsk = true } label: { Label("导出备份", systemImage: "square.and.arrow.up") }
+                    Button { showExportSheet = true } label: { Label("导出备份", systemImage: "square.and.arrow.up") }
                         .buttonStyle(.bordered).controlSize(.small)
+                        .sheet(isPresented: $showExportSheet) {
+                            ExportPickView(accounts: TokenStore.accounts()) { picked, pwd in doExport(picked, pwd) }
+                        }
                     Button { showImportPicker = true } label: { Label("导入备份", systemImage: "square.and.arrow.down") }
                         .buttonStyle(.bordered).controlSize(.small)
+                        .sheet(isPresented: $showImportPassword) {
+                            PasswordPromptView(title: "输入备份密码") { pwd in doImport(pwd: pwd) }
+                        }
                 }
                 if !backupMsg.isEmpty {
                     Text(backupMsg).font(.caption).foregroundColor(.secondary)
                 }
             }
-        }
-        .sheet(isPresented: $showScanLogin) {
-            ScanLoginView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick) }
-        }
-        .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.data]) { result in
-            handleImportPick(result)
+            .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.data]) { result in
+                handleImportPick(result)
+            }
         }
     }
 

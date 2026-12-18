@@ -89,7 +89,7 @@ enum AccountBackup {
                 "pinned": false,
                 "server": "",
                 "level": "",
-                "social": "",
+                "social": a.social ?? "",
                 "prefs_xml": prefsXml(fpid: a.account, sessionKey: a.sdkToken),
                 "saved_at": now
             ])
@@ -133,8 +133,9 @@ enum AccountBackup {
             }
             if account.isEmpty { account = extractString(prefs, key: "CONTEXT_UTILS_RECENTLY_USERID") ?? "" }
             let remark = ((o["remark"] as? String) ?? "").isEmpty ? ((o["alias"] as? String) ?? "") : ((o["remark"] as? String) ?? "")
+            let social = (o["social"] as? String) ?? ""
             if !account.isEmpty && !token.isEmpty {
-                out.append(TokenStore.Account(account: account, sdkToken: token, remark: remark))
+                out.append(TokenStore.Account(account: account, sdkToken: token, remark: remark, social: social.isEmpty ? nil : social))
             }
         }
         return out
