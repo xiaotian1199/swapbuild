@@ -1,0 +1,31 @@
+name: SwapBuild
+options:
+  bundleIdPrefix: com.xiaotian
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  AccountSwap:
+    type: framework
+    platform: iOS
+    sources:
+      - path: SwapHook
+        excludes:
+          - Info.plist
+          - Resources
+      - path: SwapHook/Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaotian.accountswap
+        INFOPLIST_FILE: SwapHook/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.7"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        DEVELOPMENT_TEAM: ""
+schemes:
+  AccountSwap:
+    build:
+      targets:
+        AccountSwap: all
