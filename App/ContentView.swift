@@ -68,10 +68,12 @@ struct ContentView: View {
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
                     .tabItem { Label("上号", systemImage: "person.2.fill") }
+#if !LOGIN_ONLY
                 pageWithTitle("设置") { settingsPage }
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
                     .tabItem { Label("设置", systemImage: "gearshape") }
+#endif
             }
         }
         .onChange(of: healEnabled) { v in
