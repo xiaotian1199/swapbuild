@@ -1,4 +1,5 @@
 ﻿import SwiftUI
+import UIKit
 
 struct ExportPickView: View {
     let accounts: [TokenStore.Account]
@@ -20,7 +21,9 @@ struct ExportPickView: View {
                 Section {
                     HStack {
                         Button("全选") { selected = Set(accounts.map { $0.account }) }
+                            .buttonStyle(.borderless)
                         Button("全不选") { selected = [] }
+                            .buttonStyle(.borderless)
                         Spacer()
                         Text("已选 \(selected.count)/\(accounts.count)").font(.caption).foregroundColor(.secondary)
                     }
@@ -96,5 +99,84 @@ struct PasswordPromptView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
             }
         }
+    }
+}
+
+
+struct TokenInputView: View {
+    var onAdd: (String, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var err = ""
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    ZStack(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text("账号----token")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(.secondary.opacity(0.7))
+                                .padding(.top, 9).padding(.leading, 6)
+                        }
+                        TextEditor(text: $text)
+                            .font(.system(size: 12, design: .monospaced))
+                            .frame(height: 90)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    }
+                    Text("格式：账号----token；也支持完整 loginauth 行").font(.caption2).foregroundColor(.secondary)
+                }
+                Section {
+                    HStack(spacing: 8) {
+                        Button { if let s = UIPasteboard.general.string { text = s } } label: { Label("粘贴", systemImage: "doc.on.clipboard") }
+                            .buttonStyle(.bordered).controlSize(.small)
+                        if !text.isEmpty {
+                            Button("清空") { text = "" }.buttonStyle(.bordered).controlSize(.small)
+                        }
+                        Spacer()
+                        Button { save() } label: { Label("添加并保存", systemImage: "plus.circle.fill") }
+                            .buttonStyle(.borderedProminent).controlSize(.small)
+                    }
+                    if !err.isEmpty { Text(err).font(.caption).foregroundColor(.red) }
+                }
+            }
+            .navigationTitle("Token 上号")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+    }
+
+    private func save() {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.contains("----") {
+            let parts = s.components(separatedBy: "----")
+            guard parts.count >= 2, !parts[0].isEmpty, !parts[1].isEmpty else { err = "格式应为：账号----token"; return }
+            let acct = parts[0].trimmingCharacters(in: .whitespaces)
+            let tok = parts[1].trimmingCharacters(in: .whitespaces)
+            guard acct.rangeOfCharacter(from: CharacterSet.decimalDigits.inverted) == nil, !acct.isEmpty, tok.count >= 12 else {
+                err = "账号需为数字，token 需 12 位以上"; return
+            }
+            onAdd(acct, tok)
+            dismiss()
+            return
+        }
+        guard let a = s.firstIndex(of: "{"), let b = s.lastIndex(of: "}"), a < b else {
+            err = "请粘贴 账号----token 或完整 loginauth 行"; return
+        }
+        let js = String(s[a...b])
+        guard let d = js.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
+            err = "解析失败"; return
+        }
+        let acct: String
+        if let n = obj["account"] as? NSNumber { acct = n.stringValue } else { acct = (obj["account"] as? String) ?? "" }
+        let tok = (obj["sdkToken"] as? String) ?? ""
+        guard !acct.isEmpty, !tok.isEmpty else { err = "缺少 account 或 sdkToken"; return }
+        TokenStore.save(obj)
+        onAdd(acct, tok)
+        dismiss()
     }
 }

@@ -35,6 +35,7 @@ struct ContentView: View {
     @State private var remarkText = ""
     @State private var showScanLogin = false
     @State private var showDouyinLogin = false
+    @State private var showTokenSheet = false
     @State private var showExportSheet = false
     @State private var showImportPicker = false
     @State private var pendingImportText = ""
@@ -163,6 +164,20 @@ struct ContentView: View {
             activeAccount = acct
         }
         loginSaved = "已添加并启用账号 \(clean["account"] ?? "")，重开游戏后生效"
+    }
+
+    private func addTokenAccount(_ acct: String, _ tok: String) {
+        var list = TokenStore.accounts()
+        if let idx = list.firstIndex(where: { $0.account == acct }) {
+            list[idx].sdkToken = tok
+        } else {
+            list.append(TokenStore.Account(account: acct, sdkToken: tok, remark: ""))
+        }
+        TokenStore.saveAccounts(list)
+        TokenStore.setActive(acct)
+        accounts = list
+        activeAccount = acct
+        loginSaved = "已添加并启用账号 \(acct)，重开游戏后生效"
     }
 
     private func socialLabel(_ s: String) -> String {
@@ -577,6 +592,12 @@ struct ContentView: View {
                     }
                     .padding(.vertical, 2)
                 }
+                if !loginSaved.isEmpty {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle").font(.caption).foregroundColor(.secondary)
+                        Text(loginSaved).font(.caption).foregroundColor(.secondary)
+                    }
+                }
             }
             .alert("备注账号 \(remarkTarget)", isPresented: $showRemarkAlert) {
                 TextField("备注", text: $remarkText)
@@ -598,7 +619,6 @@ struct ContentView: View {
                 .sheet(isPresented: $showScanLogin) {
                     ScanLoginView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick, social: "wx") }
                 }
-                Divider()
                 Button { showDouyinLogin = true } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "music.note").font(.system(size: 22))
@@ -613,39 +633,19 @@ struct ContentView: View {
                 .sheet(isPresented: $showDouyinLogin) {
                     DouyinScanView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick, social: "tt") }
                 }
-            }
-            Section {
-                Text("添加账号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
-                ZStack(alignment: .topLeading) {
-                    if loginJSON.isEmpty {
-                        Text("账号----token")
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundColor(.secondary.opacity(0.7))
-                            .padding(.top, 9).padding(.leading, 6)
+                Button { showTokenSheet = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "key.fill").font(.system(size: 20))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Token 上号").font(.system(size: 15, weight: .semibold))
+                            Text("粘贴 账号----token 或完整 loginauth 添加").font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
                     }
-                    TextEditor(text: $loginJSON)
-                        .font(.system(size: 12, design: .monospaced))
-                        .frame(height: 68)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
                 }
-                Text("格式：账号----token；也支持完整 loginauth 行").font(.caption2).foregroundColor(.secondary)
-                HStack(spacing: 8) {
-                    Button { if let s = UIPasteboard.general.string { loginJSON = s } } label: { Label("粘贴", systemImage: "doc.on.clipboard") }
-                        .buttonStyle(.bordered).controlSize(.small)
-                    if !loginJSON.isEmpty {
-                        Button("清空") { loginJSON = "" }.buttonStyle(.bordered).controlSize(.small)
-                    }
-                    Spacer()
-                    Button { saveLogin() } label: { Label("添加并保存", systemImage: "plus.circle.fill") }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
-                }
-                if !loginSaved.isEmpty {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "info.circle").font(.caption).foregroundColor(.secondary)
-                        Text(loginSaved).font(.caption).foregroundColor(.secondary)
-                    }
+                .sheet(isPresented: $showTokenSheet) {
+                    TokenInputView { acct, tok in addTokenAccount(acct, tok) }
                 }
             }
             Section {
