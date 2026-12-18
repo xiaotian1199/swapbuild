@@ -54,6 +54,7 @@ struct ContentView: View {
             Color.black.opacity(0.10).ignoresSafeArea()
             VStack(spacing: 0) {
             TabView {
+#if !LOGIN_ONLY
                 pageWithTitle("治疗") { healPage }
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
@@ -62,6 +63,7 @@ struct ContentView: View {
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
                     .tabItem { Label("练兵", systemImage: "figure.strengthtraining.traditional") }
+#endif
                 pageWithTitle("上号") { accountPage }
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
@@ -416,6 +418,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
+#if !LOGIN_ONLY
                     HStack(spacing: 8) {
                         Button("应用参数") {
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -429,6 +432,7 @@ struct ContentView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
+#endif
                     Text("启动后会先连 VPN、再打开游戏，等游戏加载/重新连接后自动开始")
                         .font(.caption2)
                         .foregroundColor(.secondary)
@@ -779,6 +783,7 @@ struct ContentView: View {
                 }
                 .frame(maxHeight: 320)
             }
+#if !LOGIN_ONLY
             Section {
                 Text("使用说明").font(.footnote).foregroundColor(.secondary)
                 Text("""
@@ -799,6 +804,7 @@ struct ContentView: View {
                 .foregroundColor(.secondary)
                 .lineSpacing(3)
             }
+#endif
         }
     }
 

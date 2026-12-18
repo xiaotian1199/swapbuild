@@ -16,6 +16,7 @@ targets:
         excludes:
           - Info.plist
           - Info2.plist
+          - InfoLogin.plist
           - HealTool.entitlements
       - path: Shared
     settings:
@@ -36,6 +37,65 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: HealTunnel
+  HealToolLogin:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - Info2.plist
+          - InfoLogin.plist
+          - HealTool.entitlements
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaotian.heal.login
+        INFOPLIST_FILE: App/InfoLogin.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/HealTool.entitlements
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.7"
+        DEVELOPMENT_TEAM: ""
+        DEPLOYMENT_POSTPROCESSING: YES
+        STRIP_INSTALLED_PRODUCT: YES
+        STRIP_SWIFT_SYMBOLS: YES
+        SWIFT_COMPILATION_MODE: wholemodule
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: LOGIN_ONLY
+    dependencies:
+      - target: HealTunnelLogin
+  HealTunnelLogin:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Tunnel
+        excludes:
+          - Info.plist
+          - HealTunnel.entitlements
+          - Resources
+      - path: Tunnel/Resources
+        buildPhase: resources
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaotian.heal.login.tunnel
+        INFOPLIST_FILE: Tunnel/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Tunnel/HealTunnel.entitlements
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.7"
+        DEVELOPMENT_TEAM: ""
+        DEPLOYMENT_POSTPROCESSING: YES
+        STRIP_INSTALLED_PRODUCT: YES
+        STRIP_SWIFT_SYMBOLS: YES
+        SWIFT_COMPILATION_MODE: wholemodule
+    dependencies:
+      - package: Tun2SocksKit
+        product: Tun2SocksKit
   HealTunnel:
     type: app-extension
     platform: iOS
@@ -91,5 +151,11 @@ schemes:
     build:
       targets:
         HealTool: all
+    archive:
+      config: Release
+  HealToolLogin:
+    build:
+      targets:
+        HealToolLogin: all
     archive:
       config: Release
