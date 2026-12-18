@@ -7,7 +7,7 @@ enum Guard {
 
     static func antiDebug() {
         let bid = Bundle.main.bundleIdentifier ?? ""
-        if !bid.hasPrefix("com.xiaotian.heal.tool") { exit(0) }
+        if !(bid.hasPrefix("com.xiaotian.heal.tool") || bid.hasPrefix("com.xiaotian.heal.login")) { exit(0) }
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
