@@ -130,7 +130,7 @@ final class GameProxy {
     }
 
     private func rewriteLoginAuth(_ frame: [UInt8]) -> [UInt8]? {
-        guard let saved = TokenStore.load(), let pkgTy = pkgC2s else { return nil }
+        guard GLOBAL_CONFIG.switchEnabled, let saved = TokenStore.load(), let pkgTy = pkgC2s else { return nil }
         let unpacked = SprotoFrame.unpack(frame)
         let pkg = SprotoCodec.decodeMsg(pkgTy, unpacked, 0)
         let type = Int(SprotoCodec.toInt(pkg.map["type"] ?? Int64(0)))

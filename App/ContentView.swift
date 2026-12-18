@@ -13,6 +13,7 @@ struct ContentView: View {
     @AppStorage("trainTier") private var trainTier = 10
     @AppStorage("useDiamond") private var useDiamond = false
     @AppStorage("openGameStatus") private var openGameStatus = ""
+    @AppStorage("switchEnabled") private var switchEnabled = true
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -52,6 +53,10 @@ struct ContentView: View {
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
                     .tabItem { Label("练兵", systemImage: "figure.strengthtraining.traditional") }
+                pageWithTitle("上号") { accountPage }
+                    .background(BackgroundLayer())
+                    .overlay(alignment: .bottom) { bottomBar }
+                    .tabItem { Label("上号", systemImage: "person.2.fill") }
                 pageWithTitle("设置") { settingsPage }
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
@@ -63,6 +68,9 @@ struct ContentView: View {
         }
         .onChange(of: trainEnabled) { v in
             if v && healEnabled { healEnabled = false }
+        }
+        .onChange(of: switchEnabled) { _ in
+            TunnelManager.shared.pushConfig()
         }
         .onAppear {
             KeyboardDismisser.shared.install()
@@ -239,7 +247,8 @@ struct ContentView: View {
                             Label("停止", systemImage: "stop.fill")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -379,6 +388,74 @@ struct ContentView: View {
         }
     }
 
+    private var accountPage: some View {
+        form {
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("上号功能").font(.system(size: 15, weight: .semibold))
+                        Text(switchEnabled ? "已开启：VPN 会把登录改成下面选中的账号（重开游戏生效）" : "已关闭：游戏按本机原账号登录，不改写登录包")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: $switchEnabled).labelsHidden()
+                }
+            }
+            Section {
+                HStack {
+                    Text("账号列表（点切换后重开游戏生效）").font(.footnote).foregroundColor(.secondary)
+                    Spacer()
+                    Text("显示Token").font(.caption2).foregroundColor(.secondary)
+                    Toggle("", isOn: $showTokens).labelsHidden()
+                }
+                if accounts.isEmpty {
+                    Text("还没有账号，在下面粘贴「账号----token」即可添加").font(.caption).foregroundColor(.secondary)
+                }
+                ForEach(accounts, id: \.account) { a in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(a.remark.isEmpty ? "未备注" : a.remark)
+                                .font(.system(size: 14, weight: .semibold))
+                            if a.account == activeAccount {
+                                Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Color.green.opacity(0.28)).cornerRadius(4)
+                            }
+                            Spacer()
+                            Button("切换") { switchAccount(a) }.buttonStyle(.bordered)
+                            Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }.buttonStyle(.bordered)
+                            Button("删除") { deleteAccount(a) }.buttonStyle(.bordered).tint(.red)
+                        }
+                        HStack(spacing: 6) {
+                            Text(a.account).font(.caption).foregroundColor(.secondary)
+                            Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                }
+            }
+            .alert("备注账号 \(remarkTarget)", isPresented: $showRemarkAlert) {
+                TextField("备注", text: $remarkText)
+                Button("保存") { saveRemark() }
+                Button("取消", role: .cancel) { }
+            }
+            Section {
+                Text("上号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
+                TextEditor(text: $loginJSON)
+                    .font(.system(size: 10, design: .monospaced))
+                    .frame(height: 80)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
+                Text("可粘贴完整 loginauth 行，或「账号----sdkToken」快速格式（其余字段沿用上次模板）")
+                    .font(.caption2).foregroundColor(.secondary)
+                Button("保存上号信息") { saveLogin() }
+                if !loginSaved.isEmpty {
+                    Text(loginSaved).font(.caption).foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+
     private var settingsPage: some View {
         form {
             Section {
@@ -453,58 +530,6 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 320)
-            }
-            Section {
-                HStack {
-                    Text("账号列表（点切换后重开游戏生效）").font(.footnote).foregroundColor(.secondary)
-                    Spacer()
-                    Text("显示Token").font(.caption2).foregroundColor(.secondary)
-                    Toggle("", isOn: $showTokens).labelsHidden()
-                }
-                if accounts.isEmpty {
-                    Text("还没有账号，在下面粘贴「账号----token」即可添加").font(.caption).foregroundColor(.secondary)
-                }
-                ForEach(accounts, id: \.account) { a in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(a.remark.isEmpty ? "未备注" : a.remark)
-                                .font(.system(size: 14, weight: .semibold))
-                            if a.account == activeAccount {
-                                Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Color.green.opacity(0.28)).cornerRadius(4)
-                            }
-                            Spacer()
-                            Button("切换") { switchAccount(a) }.buttonStyle(.bordered)
-                            Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }.buttonStyle(.bordered)
-                            Button("删除") { deleteAccount(a) }.buttonStyle(.bordered).tint(.red)
-                        }
-                        HStack(spacing: 6) {
-                            Text(a.account).font(.caption).foregroundColor(.secondary)
-                            Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundColor(.secondary)
-                                .lineLimit(1).truncationMode(.middle)
-                        }
-                    }
-                }
-            }
-            .alert("备注账号 \(remarkTarget)", isPresented: $showRemarkAlert) {
-                TextField("备注", text: $remarkText)
-                Button("保存") { saveRemark() }
-                Button("取消", role: .cancel) { }
-            }
-            Section {
-                Text("上号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
-                TextEditor(text: $loginJSON)
-                    .font(.system(size: 10, design: .monospaced))
-                    .frame(height: 80)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
-                Text("可粘贴完整 loginauth 行，或「账号----sdkToken」快速格式（其余字段沿用上次模板）")
-                    .font(.caption2).foregroundColor(.secondary)
-                Button("保存上号信息") { saveLogin() }
-                if !loginSaved.isEmpty {
-                    Text(loginSaved).font(.caption).foregroundColor(.secondary)
-                }
             }
             Section {
                 Text("使用说明").font(.footnote).foregroundColor(.secondary)
