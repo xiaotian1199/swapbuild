@@ -25,6 +25,12 @@ struct ContentView: View {
     @State private var healIntervalText = ""
     @State private var trainBatchText = ""
     @State private var trainIntervalText = ""
+    @State private var accounts: [TokenStore.Account] = []
+    @State private var activeAccount = ""
+    @State private var showTokens = false
+    @State private var showRemarkAlert = false
+    @State private var remarkTarget = ""
+    @State private var remarkText = ""
 
     private let numberFormatter: NumberFormatter = {
         let f = NumberFormatter()
@@ -61,6 +67,8 @@ struct ContentView: View {
         .onAppear {
             KeyboardDismisser.shared.install()
             if let saved = TokenStore.load() { loginSaved = "已保存 account=\(saved["account"] ?? "")" }
+            accounts = TokenStore.accounts()
+            activeAccount = TokenStore.activeAccountId() ?? ""
             UITableView.appearance().backgroundColor = .clear
             UITableViewCell.appearance().backgroundColor = .clear
             UICollectionViewCell.appearance().backgroundColor = .clear
@@ -92,14 +100,23 @@ struct ContentView: View {
                 loginSaved = "格式应为：账号----sdkToken"
                 return
             }
-            guard var d = TokenStore.load() else {
-                loginSaved = "还没有模板：请先粘贴一次完整的 loginauth 行并保存"
+            let acct = parts[0].trimmingCharacters(in: .whitespaces)
+            let tok = parts[1].trimmingCharacters(in: .whitespaces)
+            guard acct.rangeOfCharacter(from: CharacterSet.decimalDigits.inverted) == nil, !acct.isEmpty, tok.count >= 12 else {
+                loginSaved = "账号需为数字，token 需 12 位以上"
                 return
             }
-            d["account"] = parts[0]
-            d["sdkToken"] = parts[1]
-            TokenStore.save(d)
-            loginSaved = "已保存 account=\(parts[0])（其余字段沿用上次模板）"
+            var list = TokenStore.accounts()
+            if let idx = list.firstIndex(where: { $0.account == acct }) {
+                list[idx].sdkToken = tok
+            } else {
+                list.append(TokenStore.Account(account: acct, sdkToken: tok, remark: ""))
+            }
+            TokenStore.saveAccounts(list)
+            TokenStore.setActive(acct)
+            accounts = list
+            activeAccount = acct
+            loginSaved = "已添加并切换到 account=\(acct)"
             return
         }
         guard let a = s.firstIndex(of: "{"), let b = s.lastIndex(of: "}"), a < b else {
@@ -117,7 +134,47 @@ struct ContentView: View {
             clean[k] = v
         }
         TokenStore.save(clean)
+        if let acct = clean["account"] as? String, let tok = clean["sdkToken"] as? String, !acct.isEmpty, !tok.isEmpty {
+            var list = TokenStore.accounts()
+            if let idx = list.firstIndex(where: { $0.account == acct }) {
+                list[idx].sdkToken = tok
+            } else {
+                list.append(TokenStore.Account(account: acct, sdkToken: tok, remark: ""))
+            }
+            TokenStore.saveAccounts(list)
+            TokenStore.setActive(acct)
+            accounts = list
+            activeAccount = acct
+        }
         loginSaved = "已保存 account=\(clean["account"] ?? "")"
+    }
+
+    private func switchAccount(_ a: TokenStore.Account) {
+        TokenStore.setActive(a.account)
+        activeAccount = a.account
+        loginSaved = "已切换到 account=\(a.account)，重开游戏后生效"
+    }
+
+    private func deleteAccount(_ a: TokenStore.Account) {
+        var list = TokenStore.accounts()
+        list.removeAll { $0.account == a.account }
+        TokenStore.saveAccounts(list)
+        if activeAccount == a.account { activeAccount = "" }
+        accounts = list
+    }
+
+    private func saveRemark() {
+        var list = TokenStore.accounts()
+        if let i = list.firstIndex(where: { $0.account == remarkTarget }) {
+            list[i].remark = remarkText.trimmingCharacters(in: .whitespacesAndNewlines)
+            TokenStore.saveAccounts(list)
+            accounts = list
+        }
+    }
+
+    private func maskToken(_ t: String) -> String {
+        if t.count <= 10 { return String(t.prefix(2)) + "****" + String(t.suffix(2)) }
+        return String(t.prefix(4)) + String(repeating: "*", count: max(4, t.count - 8)) + String(t.suffix(4))
     }
 
     private func buildCrashDiag(_ text: String) -> String {
@@ -396,6 +453,45 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 320)
+            }
+            Section {
+                HStack {
+                    Text("账号列表（点切换后重开游戏生效）").font(.footnote).foregroundColor(.secondary)
+                    Spacer()
+                    Text("显示Token").font(.caption2).foregroundColor(.secondary)
+                    Toggle("", isOn: $showTokens).labelsHidden()
+                }
+                if accounts.isEmpty {
+                    Text("还没有账号，在下面粘贴「账号----token」即可添加").font(.caption).foregroundColor(.secondary)
+                }
+                ForEach(accounts, id: \.account) { a in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(a.remark.isEmpty ? "未备注" : a.remark)
+                                .font(.system(size: 14, weight: .semibold))
+                            if a.account == activeAccount {
+                                Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Color.green.opacity(0.28)).cornerRadius(4)
+                            }
+                            Spacer()
+                            Button("切换") { switchAccount(a) }.buttonStyle(.bordered)
+                            Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }.buttonStyle(.bordered)
+                            Button("删除") { deleteAccount(a) }.buttonStyle(.bordered).tint(.red)
+                        }
+                        HStack(spacing: 6) {
+                            Text(a.account).font(.caption).foregroundColor(.secondary)
+                            Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                }
+            }
+            .alert("备注账号 \(remarkTarget)", isPresented: $showRemarkAlert) {
+                TextField("备注", text: $remarkText)
+                Button("保存") { saveRemark() }
+                Button("取消", role: .cancel) { }
             }
             Section {
                 Text("上号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
