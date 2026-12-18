@@ -373,9 +373,34 @@ struct ContentView: View {
         }
     }
 
+    private var statusColor: Color {
+        if status.contains("已连接") { return .green }
+        if status.contains("连接中") || status.contains("重连") || status.contains("断开中") { return .orange }
+        if status.contains("失败") || status.contains("无效") || status.contains("未知") { return .red }
+        return .gray
+    }
+
+    private var statusText: String {
+        if status == "未连接" { return "未连接" }
+        if status.contains("已连接") { return "已连接" }
+        return status
+    }
+
     private var bottomBar: some View {
                 VStack(spacing: 0) {
                     Divider()
+                    HStack(spacing: 6) {
+                        Circle().fill(statusColor).frame(width: 10, height: 10)
+                        Text(statusText)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(statusColor)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(statusColor.opacity(0.18))
+                    .cornerRadius(16)
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(statusColor.opacity(0.7), lineWidth: 1))
+                    .padding(.top, 8)
                     HStack(spacing: 12) {
                         Button(action: startTunnel) {
                             Label("启动", systemImage: "play.fill")
@@ -404,9 +429,6 @@ struct ContentView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
-                    Text("状态：" + status)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
                     Text("启动后会先连 VPN、再打开游戏，等游戏加载/重新连接后自动开始")
                         .font(.caption2)
                         .foregroundColor(.secondary)
