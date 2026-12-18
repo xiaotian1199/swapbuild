@@ -77,7 +77,7 @@ enum WxLogin {
         return Credential(openid: openid, accessToken: token, unionId: json["unionid"] as? String)
     }
 
-    private static func sign(_ params: [String: String]) -> String {
+    static func sign(_ params: [String: String]) -> String {
         let src = params.keys.sorted().map { "\($0)=\(params[$0] ?? "")" }.joined(separator: "&")
         let key = SymmetricKey(data: Data(gameKey.utf8))
         let mac = HMAC<SHA256>.authenticationCode(for: Data(src.utf8), using: key)
@@ -85,7 +85,7 @@ enum WxLogin {
         return Data(hex.utf8).base64EncodedString()
     }
 
-    private static func encodeParam(_ s: String) -> String {
+    static func encodeParam(_ s: String) -> String {
         var allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._*")
         return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
@@ -155,3 +155,4 @@ enum WxLogin {
         return GameSession(fpid: fpid, sessionKey: sk, nickName: nick)
     }
 }
+

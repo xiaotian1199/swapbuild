@@ -34,6 +34,7 @@ struct ContentView: View {
     @State private var remarkTarget = ""
     @State private var remarkText = ""
     @State private var showScanLogin = false
+    @State private var showDouyinLogin = false
     @State private var showExportAsk = false
     @State private var backupPwd = ""
     @State private var showImportPicker = false
@@ -516,6 +517,21 @@ struct ContentView: View {
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
                     }
+                }
+                Divider()
+                Button { showDouyinLogin = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "music.note").font(.system(size: 22))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("抖音扫码上号").font(.system(size: 15, weight: .semibold))
+                            Text("用另一台手机抖音扫码确认，自动获取账号").font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                .sheet(isPresented: $showDouyinLogin) {
+                    DouyinScanView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick) }
                 }
             }
             .alert("导出备份", isPresented: $showExportAsk) {
