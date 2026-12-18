@@ -1,0 +1,64 @@
+import Foundation
+
+let TOOL_VERSION = "ios-0.98"
+
+var GLOBAL_CONFIG = ToolConfig()
+
+struct ToolConfig {
+    var healEnabled: Bool = false
+    var healBatch: Int = 200
+    var healIntervalMs: Int = 200
+    var trainEnabled: Bool = false
+    var trainBatch: Int = 200
+    var trainIntervalMs: Int = 200
+    var trainType: Int = 0
+    var trainTier: Int = 10
+    var useDiamond: Bool = false
+    var floatDot: Bool = false
+
+    func toDictionary() -> [String: Any] {
+        return [
+            "healEnabled": healEnabled,
+            "healBatch": healBatch,
+            "healInterval": healIntervalMs,
+            "trainEnabled": trainEnabled,
+            "trainBatch": trainBatch,
+            "trainInterval": trainIntervalMs,
+            "trainType": trainType,
+            "trainTier": trainTier,
+            "useDiamond": useDiamond,
+            "floatDot": floatDot
+        ]
+    }
+
+    static func fromDictionary(_ d: [String: Any]) -> ToolConfig {
+        var c = ToolConfig()
+        c.healEnabled = d["healEnabled"] as? Bool ?? false
+        c.healBatch = max(1, min(100000, d["healBatch"] as? Int ?? 200))
+        c.healIntervalMs = max(100, d["healInterval"] as? Int ?? 200)
+        c.trainEnabled = d["trainEnabled"] as? Bool ?? false
+        c.trainBatch = max(1, min(100000, d["trainBatch"] as? Int ?? 200))
+        c.trainIntervalMs = max(1, d["trainInterval"] as? Int ?? 200)
+        c.trainType = d["trainType"] as? Int ?? 0
+        c.trainTier = max(1, min(12, d["trainTier"] as? Int ?? 10))
+        c.useDiamond = d["useDiamond"] as? Bool ?? false
+        c.floatDot = d["floatDot"] as? Bool ?? false
+        return c
+    }
+
+    static func fromDefaults() -> ToolConfig {
+        let d = UserDefaults.standard
+        return ToolConfig(
+            healEnabled: d.bool(forKey: "healEnabled"),
+            healBatch: d.object(forKey: "healBatch") == nil ? 200 : max(1, min(100000, d.integer(forKey: "healBatch"))),
+            healIntervalMs: d.object(forKey: "healInterval") == nil ? 200 : max(100, d.integer(forKey: "healInterval")),
+            trainEnabled: d.bool(forKey: "trainEnabled"),
+            trainBatch: d.object(forKey: "trainBatch") == nil ? 200 : max(1, min(100000, d.integer(forKey: "trainBatch"))),
+            trainIntervalMs: d.object(forKey: "trainInterval") == nil ? 200 : max(1, d.integer(forKey: "trainInterval")),
+            trainType: d.integer(forKey: "trainType"),
+            trainTier: d.object(forKey: "trainTier") == nil ? 10 : max(1, min(12, d.integer(forKey: "trainTier"))),
+            useDiamond: d.bool(forKey: "useDiamond"),
+            floatDot: d.bool(forKey: "floatDot")
+        )
+    }
+}

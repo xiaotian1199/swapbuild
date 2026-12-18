@@ -1,0 +1,466 @@
+import SwiftUI
+import Combine
+import UIKit
+
+struct ContentView: View {
+    @AppStorage("healEnabled") private var healEnabled = false
+    @AppStorage("healBatch") private var healBatch = 200
+    @AppStorage("healInterval") private var healInterval = 200
+    @AppStorage("trainEnabled") private var trainEnabled = false
+    @AppStorage("trainBatch") private var trainBatch = 200
+    @AppStorage("trainInterval") private var trainInterval = 200
+    @AppStorage("trainType") private var trainType = 0
+    @AppStorage("trainTier") private var trainTier = 10
+    @AppStorage("useDiamond") private var useDiamond = false
+    @AppStorage("openGameStatus") private var openGameStatus = ""
+    @State private var status = "未连接"
+    @State private var logText = ""
+    @State private var logCopied = false
+    @State private var logFilter = ""
+    @State private var crashDiagText = ""
+    @State private var loginJSON = ""
+    @State private var loginSaved = ""
+    @State private var statusHistory: [String] = []
+    @State private var healBatchText = ""
+    @State private var healIntervalText = ""
+    @State private var trainBatchText = ""
+    @State private var trainIntervalText = ""
+
+    private let numberFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .none
+        return f
+    }()
+
+    var body: some View {
+        ZStack {
+            Image("AppBg").resizable().scaledToFill().ignoresSafeArea()
+            Color.black.opacity(0.10).ignoresSafeArea()
+            VStack(spacing: 0) {
+            TabView {
+                pageWithTitle("治疗") { healPage }
+                    .background(BackgroundLayer())
+                    .overlay(alignment: .bottom) { bottomBar }
+                    .tabItem { Label("治疗", systemImage: "cross.case") }
+                pageWithTitle("练兵") { trainPage }
+                    .background(BackgroundLayer())
+                    .overlay(alignment: .bottom) { bottomBar }
+                    .tabItem { Label("练兵", systemImage: "figure.strengthtraining.traditional") }
+                pageWithTitle("设置") { settingsPage }
+                    .background(BackgroundLayer())
+                    .overlay(alignment: .bottom) { bottomBar }
+                    .tabItem { Label("设置", systemImage: "gearshape") }
+            }
+        }
+        .onChange(of: healEnabled) { v in
+            if v && trainEnabled { trainEnabled = false }
+        }
+        .onChange(of: trainEnabled) { v in
+            if v && healEnabled { healEnabled = false }
+        }
+        .onAppear {
+            KeyboardDismisser.shared.install()
+            if let saved = TokenStore.load() { loginSaved = "已保存 account=\(saved["account"] ?? "")" }
+            UITableView.appearance().backgroundColor = .clear
+            UITableViewCell.appearance().backgroundColor = .clear
+            UICollectionViewCell.appearance().backgroundColor = .clear
+            UICollectionView.appearance().backgroundColor = .clear
+            healBatchText = "\(healBatch)"
+            healIntervalText = "\(healInterval)"
+            trainBatchText = "\(trainBatch)"
+            trainIntervalText = "\(trainInterval)"
+            refreshStatus()
+        }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            refreshStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in VideoBackgroundView.resume() }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { hideKeyboard() }
+            }
+        }
+        }
+    }
+
+    private func saveLogin() {
+        let s = loginJSON.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.contains("----") {
+            let parts = s.components(separatedBy: "----")
+            guard parts.count >= 2, !parts[0].isEmpty, !parts[1].isEmpty else {
+                loginSaved = "格式应为：账号----sdkToken"
+                return
+            }
+            guard var d = TokenStore.load() else {
+                loginSaved = "还没有模板：请先粘贴一次完整的 loginauth 行并保存"
+                return
+            }
+            d["account"] = parts[0]
+            d["sdkToken"] = parts[1]
+            TokenStore.save(d)
+            loginSaved = "已保存 account=\(parts[0])（其余字段沿用上次模板）"
+            return
+        }
+        guard let a = s.firstIndex(of: "{"), let b = s.lastIndex(of: "}"), a < b else {
+            loginSaved = "请粘贴 loginauth 日志行（含 {...}）"
+            return
+        }
+        let js = String(s[a...b])
+        guard let d = js.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
+            loginSaved = "解析失败"
+            return
+        }
+        var clean: [String: Any] = [:]
+        for (k, v) in obj {
+            if let n = v as? NSNumber { clean[k] = n; continue }
+            clean[k] = v
+        }
+        TokenStore.save(clean)
+        loginSaved = "已保存 account=\(clean["account"] ?? "")"
+    }
+
+    private func buildCrashDiag(_ text: String) -> String {
+        let lines = text.split(separator: "\n").map(String.init)
+        guard !lines.isEmpty else { return "暂无隧道日志（VPN 未启动过或日志为空）" }
+        var startIdx = 0
+        for (i, l) in lines.enumerated() where l.contains("startTunnel") { startIdx = i }
+        let seg = Array(lines[startIdx...])
+        let keys = ["startTunnel", "30101", "game connection", "game proxy", "loginauth", "rewritten", "closed", "provider消息"]
+        var out: [String] = ["---- 闪退诊断（最近一次 VPN 启动起） ----", "日志总行数: \(lines.count)"]
+        var matched = 0
+        for l in seg {
+            if keys.contains(where: { l.contains($0) }) {
+                if l.contains("JSON:") {
+                    let head = l.components(separatedBy: "JSON:").first ?? l
+                    out.append(head + "JSON:(数据已隐藏)")
+                } else {
+                    out.append(String(l.prefix(240)))
+                }
+                matched += 1
+                if matched >= 200 { break }
+            }
+        }
+        out.append(matched == 0 ? "没有发现 30101 / loginauth 事件 → 游戏可能在连接服务器前就闪退" : "已找到 \(matched) 条关键事件")
+        if let last = seg.last { out.append("---- 末尾: " + String(last.prefix(160))) }
+        return out.joined(separator: "\n")
+    }
+
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    @ViewBuilder
+    private func pageWithTitle<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.largeTitle).bold()
+                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 2)
+            content()
+        }
+        .padding(.bottom, 118)
+    }
+
+    @ViewBuilder
+    private func form<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if #available(iOS 16.0, *) {
+            Form { content().listRowBackground(Rectangle().fill(Material.ultraThinMaterial).overlay(Rectangle().fill(Color.white.opacity(0.10)))) }.scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
+        } else {
+            Form { content().listRowBackground(Rectangle().fill(Material.ultraThinMaterial).overlay(Rectangle().fill(Color.white.opacity(0.10)))) }
+        }
+    }
+
+    private var bottomBar: some View {
+                VStack(spacing: 0) {
+                    Divider()
+                    HStack(spacing: 12) {
+                        Button(action: startTunnel) {
+                            Label("启动", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button(action: stopTunnel) {
+                            Label("停止", systemImage: "stop.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    HStack(spacing: 8) {
+                        Button("应用参数") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            TunnelManager.shared.pushConfig()
+                        }
+                            .buttonStyle(.bordered)
+                            .font(.caption)
+                        Text("生效：治疗 \(healBatch)/\(healInterval)ms · 训练 \(trainBatch)/\(trainInterval)ms")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    Text("状态：" + status)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("启动后会先连 VPN、再打开游戏，等游戏加载/重新连接后自动开始")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .padding(.bottom, 6)
+                }
+                .padding(.bottom, 16)
+            }
+
+    private var shownLogTail: String {
+        let s = shownLog
+        let lines = s.split(separator: "\n", omittingEmptySubsequences: false)
+        if lines.count <= 400 { return s }
+        return "…（仅显示最后 400 行，共 " + "\(lines.count)" + " 行，导出为完整日志）\n" + lines.suffix(400).joined(separator: "\n")
+    }
+
+    private var shownLog: String {
+        if logFilter.isEmpty {
+            return logText.isEmpty ? "（空）" : logText
+        }
+        let lines = logText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let f = logFilter.lowercased()
+        let hit = lines.filter { $0.lowercased().contains(f) }
+        return hit.isEmpty ? "（无匹配）" : hit.joined(separator: "\n")
+    }
+
+    private func refreshStatus() {
+        TunnelManager.shared.queryStatus { s in
+            DispatchQueue.main.async {
+                if s != status {
+                    let f = DateFormatter()
+                    f.dateFormat = "HH:mm:ss"
+                    statusHistory.append(f.string(from: Date()) + " " + s)
+                    status = s
+                }
+            }
+        }
+    }
+
+    private var healPage: some View {
+        form {
+            Section {
+                Text("治疗参数").font(.footnote).foregroundColor(.secondary)
+                Toggle("自动治疗", isOn: $healEnabled)
+                HStack {
+                    Text("每批治疗数量")
+                    Spacer()
+                    TextField("", text: $healBatchText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                        .onChange(of: healBatchText) { v in
+                            if let n = Int(v) { healBatch = max(1, min(100000, n)) }
+                        }
+                    Text("次")
+                }
+                Text("范围 1–100000").font(.caption).foregroundColor(.secondary)
+                HStack {
+                    Text("治疗间隔")
+                    Spacer()
+                    TextField("", text: $healIntervalText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                        .onChange(of: healIntervalText) { v in
+                            if let n = Int(v) { healInterval = max(100, n) }
+                        }
+                    Text("ms")
+                }
+                Text("最小 100 ms").font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var trainPage: some View {
+        form {
+            Section {
+                Text("练兵选项").font(.footnote).foregroundColor(.secondary)
+                Toggle("自动训练", isOn: $trainEnabled)
+                Text("自动练兵、自动加速循环").font(.caption).foregroundColor(.secondary)
+                HStack {
+                    Text("训练数量")
+                    Spacer()
+                    TextField("", text: $trainBatchText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                        .onChange(of: trainBatchText) { v in
+                            if let n = Int(v) { trainBatch = max(1, min(100000, n)) }
+                        }
+                    Text("人")
+                }
+                HStack {
+                    Text("训练间隔")
+                    Spacer()
+                    TextField("", text: $trainIntervalText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                        .onChange(of: trainIntervalText) { v in
+                            if let n = Int(v) { trainInterval = max(1, min(60000, n)) }
+                        }
+                    Text("ms")
+                }
+                Picker("训练兵种", selection: $trainType) {
+                    Text("轮换").tag(0)
+                    Text("盾兵").tag(1)
+                    Text("矛兵").tag(2)
+                    Text("射手").tag(3)
+                }
+                Picker("训练等级", selection: $trainTier) {
+                    ForEach(1...12, id: \.self) { i in
+                        Text(i <= 10 ? "\(i)" : (i == 11 ? "T11" : "T12")).tag(i)
+                    }
+                }
+                Toggle("使用钻石", isOn: $useDiamond)
+                Text("没有加速道具时才用钻石加速").font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var settingsPage: some View {
+        form {
+            Section {
+                Text("设置").font(.footnote).foregroundColor(.secondary)
+                Text("自动进游戏：" + (openGameStatus.isEmpty ? "未尝试" : openGameStatus))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section {
+                Text("闪退诊断").font(.footnote).foregroundColor(.secondary)
+                Text("先点「启动」开 VPN，再打开游戏触发闪退，然后回来点下面按钮；会显示这次启动后有没有连到 30101、有没有发 loginauth。")
+                    .font(.caption2).foregroundColor(.secondary)
+                Button("抓取闪退诊断（VPN 日志时间线）") {
+                    crashDiagText = "读取中…"
+                    TunnelManager.shared.fetchLog { text in
+                        DispatchQueue.main.async { crashDiagText = buildCrashDiag(text) }
+                    }
+                }
+                if !crashDiagText.isEmpty {
+                    ScrollView {
+                        Text(crashDiagText)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 220)
+                    Button("复制诊断结果") {
+                        UIPasteboard.general.string = crashDiagText
+                    }
+                }
+            }
+            Section {
+                Text("诊断").font(.footnote).foregroundColor(.secondary)
+                Text("版本 " + TOOL_VERSION)
+                    .font(.system(size: 10, design: .monospaced))
+                if !statusHistory.isEmpty {
+                    Text(statusHistory.joined(separator: "\n"))
+                        .font(.system(size: 10, design: .monospaced))
+                }
+                Button("查看隧道日志") {
+                    TunnelManager.shared.fetchLog { text in
+                        DispatchQueue.main.async { logText = text }
+                    }
+                }
+                HStack {
+                    TextField("搜索日志关键字", text: $logFilter)
+                        .textFieldStyle(.plain)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.25)))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    if !logFilter.isEmpty {
+                        Button("清空") { logFilter = "" }
+                    }
+                }
+                Button(logCopied ? "已复制" : (logFilter.isEmpty ? "复制日志" : "复制筛选结果")) {
+                    UIPasteboard.general.string = shownLog
+                    logCopied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { logCopied = false }
+                }
+                Button("导出日志（存文件/发微信）") {
+                    TunnelManager.shared.fetchLog { text in
+                        DispatchQueue.main.async {
+                            logText = text
+                            shareLog()
+                        }
+                    }
+                }
+                ScrollView {
+                    Text(shownLogTail)
+                        .font(.system(size: 10, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 320)
+            }
+            Section {
+                Text("上号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
+                TextEditor(text: $loginJSON)
+                    .font(.system(size: 10, design: .monospaced))
+                    .frame(height: 80)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
+                Text("可粘贴完整 loginauth 行，或「账号----sdkToken」快速格式（其余字段沿用上次模板）")
+                    .font(.caption2).foregroundColor(.secondary)
+                Button("保存上号信息") { saveLogin() }
+                if !loginSaved.isEmpty {
+                    Text(loginSaved).font(.caption).foregroundColor(.secondary)
+                }
+            }
+            Section {
+                Text("使用说明").font(.footnote).foregroundColor(.secondary)
+                Text("""
+点「启动」的流程：
+1）先在手机里建立本地 VPN 隧道，底部状态会从「未连接」变成「已连接」；
+2）随后自动打开游戏（游戏已开着时会切到游戏前台）；
+3）游戏会重新加载/重新连接服务器，看到「加载中」「正在连接」「重新连接」都是正常的，等 5~30 秒即可；
+4）等游戏的服务器连接被隧道接管后，你在治疗/练兵页开启的自动治疗、自动训练才会开始生效，游戏里的伤兵数和兵营状态也会同步刷新。
+
+注意：
+• 启动前先设置好治疗/练兵参数（数量、间隔、兵种、等级、是否用钻石），再点「启动」；改过了参数没点「应用参数」的话，需要重新启动一次才会生效。
+• 点「停止」会断开 VPN，自动治疗/训练同时停止。
+• 若游戏一直显示「无网络」或没有开始自动治疗：点「停止」后再点「启动」，等游戏重新连接（也可以把游戏从后台划掉再打开）。
+• 「自动治疗」和「自动训练」同一时间只能开一个，开一个会自动关掉另一个。
+• 设置页的「自动进游戏：…」显示自动打开游戏的尝试结果。
+""")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .lineSpacing(3)
+            }
+        }
+    }
+
+    private func shareLog() {
+        let name = "heal_log_" + TOOL_VERSION + ".txt"
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+        try? shownLog.write(to: url, atomically: true, encoding: .utf8)
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.windows.first?.rootViewController {
+            root.present(vc, animated: true)
+        }
+    }
+
+    private func startTunnel() {
+        status = "连接中…"
+        TunnelManager.shared.start { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success:
+                    status = "连接中…"
+                case .failure(let e):
+                    status = "失败：" + e.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func stopTunnel() {
+        TunnelManager.shared.stop {
+            DispatchQueue.main.async { status = "未连接" }
+        }
+    }
+}
