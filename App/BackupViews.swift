@@ -3,16 +3,20 @@ import UIKit
 
 struct ExportPickView: View {
     let accounts: [TokenStore.Account]
-    var onExport: ([TokenStore.Account], String) -> Void
+    var onExport: ([TokenStore.Account], String, String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<String>
     @State private var password = ""
+    @State private var fileName = ""
     @State private var errorMsg = ""
 
-    init(accounts: [TokenStore.Account], onExport: @escaping ([TokenStore.Account], String) -> Void) {
+    init(accounts: [TokenStore.Account], onExport: @escaping ([TokenStore.Account], String, String) -> Void) {
         self.accounts = accounts
         self.onExport = onExport
         _selected = State(initialValue: Set(accounts.map { $0.account }))
+        let df = DateFormatter()
+        df.dateFormat = "yyyyMMdd_HHmmss"
+        _fileName = State(initialValue: "accounts_" + df.string(from: Date()))
     }
 
     var body: some View {
@@ -48,6 +52,11 @@ struct ExportPickView: View {
                     }
                 }
                 Section {
+                    TextField("备份文件名", text: $fileName)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+                Section {
                     TextField("设置备份密码（至少 6 位）", text: $password)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -59,7 +68,11 @@ struct ExportPickView: View {
                         guard pwd.count >= 6 else { errorMsg = "密码至少 6 位"; return }
                         let picked = accounts.filter { selected.contains($0.account) }
                         guard !picked.isEmpty else { errorMsg = "请至少选择一个账号"; return }
-                        onExport(picked, pwd)
+                        var nm = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        nm = nm.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_").replacingOccurrences(of: "\\", with: "_")
+                        if nm.isEmpty { nm = "accounts" }
+                        if !nm.hasSuffix(".wjdrpkg") { nm += ".wjdrpkg" }
+                        onExport(picked, pwd, nm)
                         dismiss()
                     }
                 }

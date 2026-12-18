@@ -106,6 +106,10 @@ struct ContentView: View {
                 Button("完成") { hideKeyboard() }
             }
         }
+        .onOpenURL { url in handleIncoming(url) }
+        .sheet(isPresented: $showImportPassword) {
+            PasswordPromptView(title: "输入备份密码") { pwd in doImport(pwd: pwd) }
+        }
         }
     }
 
@@ -203,20 +207,29 @@ struct ContentView: View {
         loginSaved = "扫码成功（\(socialLabel(social))），已启用账号 \(fpid)"
     }
 
-    private func doExport(_ picked: [TokenStore.Account], _ pwd: String) {
+    private func handleIncoming(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
+            pendingImportText = text
+            showImportPassword = true
+        } else {
+            backupMsg = "读取文件失败"
+        }
+    }
+
+    private func doExport(_ picked: [TokenStore.Account], _ pwd: String, _ name: String) {
         guard pwd.count >= 6 else { backupMsg = "密码至少 6 位"; return }
         guard !picked.isEmpty else { backupMsg = "请至少选择一个账号"; return }
         backupMsg = "正在加密导出…"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let text = try AccountBackup.exportPayload(picked, password: pwd)
-                let df = DateFormatter()
-                df.dateFormat = "yyyyMMdd_HHmmss"
-                let name = "accounts_\(df.string(from: Date())).wjdrpkg"
-                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+                let fname = name.hasSuffix(".wjdrpkg") ? name : name + ".wjdrpkg"
+                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(fname)
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 DispatchQueue.main.async {
-                    backupMsg = "已导出 \(picked.count) 个账号：\(name)"
+                    backupMsg = "已导出 \(picked.count) 个账号：\(fname)"
                     shareFile(url)
                 }
             } catch {
@@ -654,13 +667,10 @@ struct ContentView: View {
                     Button { showExportSheet = true } label: { Label("导出备份", systemImage: "square.and.arrow.up") }
                         .buttonStyle(.bordered).controlSize(.small)
                         .sheet(isPresented: $showExportSheet) {
-                            ExportPickView(accounts: TokenStore.accounts()) { picked, pwd in doExport(picked, pwd) }
+                            ExportPickView(accounts: TokenStore.accounts()) { picked, pwd, name in doExport(picked, pwd, name) }
                         }
                     Button { showImportPicker = true } label: { Label("导入备份", systemImage: "square.and.arrow.down") }
                         .buttonStyle(.bordered).controlSize(.small)
-                        .sheet(isPresented: $showImportPassword) {
-                            PasswordPromptView(title: "输入备份密码") { pwd in doImport(pwd: pwd) }
-                        }
                 }
                 if !backupMsg.isEmpty {
                     Text(backupMsg).font(.caption).foregroundColor(.secondary)
