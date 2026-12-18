@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @AppStorage("healEnabled") private var healEnabled = false
@@ -32,6 +33,14 @@ struct ContentView: View {
     @State private var showRemarkAlert = false
     @State private var remarkTarget = ""
     @State private var remarkText = ""
+    @State private var showScanLogin = false
+    @State private var showExportAsk = false
+    @State private var backupPwd = ""
+    @State private var showImportPicker = false
+    @State private var pendingImportText = ""
+    @State private var showImportAsk = false
+    @State private var importPwd = ""
+    @State private var backupMsg = ""
 
     private let numberFormatter: NumberFormatter = {
         let f = NumberFormatter()
@@ -155,6 +164,92 @@ struct ContentView: View {
             activeAccount = acct
         }
         loginSaved = "已添加并启用账号 \(clean["account"] ?? "")，重开游戏后生效"
+    }
+
+    private func addScannedAccount(fpid: String, token: String, nick: String) {
+        var list = TokenStore.accounts()
+        if let idx = list.firstIndex(where: { $0.account == fpid }) {
+            list[idx].sdkToken = token
+            if list[idx].remark.isEmpty && !nick.isEmpty { list[idx].remark = nick }
+        } else {
+            list.append(TokenStore.Account(account: fpid, sdkToken: token, remark: nick))
+        }
+        TokenStore.saveAccounts(list)
+        TokenStore.setActive(fpid)
+        accounts = list
+        activeAccount = fpid
+        loginSaved = "扫码成功，已启用账号 \(fpid)"
+    }
+
+    private func doExport() {
+        let pwd = backupPwd.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard pwd.count >= 6 else { backupMsg = "密码至少 6 位"; return }
+        let list = TokenStore.accounts()
+        guard !list.isEmpty else { backupMsg = "还没有账号可导出"; return }
+        do {
+            let text = try AccountBackup.exportPayload(list, password: pwd)
+            let df = DateFormatter()
+            df.dateFormat = "yyyyMMdd_HHmmss"
+            let name = "accounts_\(df.string(from: Date())).wjdrpkg"
+            let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            backupMsg = "已生成 \(name)，请选择保存/分享位置"
+            shareFile(url)
+        } catch {
+            backupMsg = "导出失败：" + error.localizedDescription
+        }
+    }
+
+    private func shareFile(_ url: URL) {
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.windows.first?.rootViewController {
+            root.present(vc, animated: true)
+        }
+    }
+
+    private func handleImportPick(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let e):
+            backupMsg = "选择文件失败：" + e.localizedDescription
+        case .success(let url):
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
+                pendingImportText = text
+                importPwd = ""
+                showImportAsk = true
+            } else {
+                backupMsg = "读取文件失败"
+            }
+        }
+    }
+
+    private func doImport() {
+        let pwd = importPwd.trimmingCharacters(in: .whitespacesAndNewlines)
+        if pendingImportText.hasPrefix("TMFACCOUNTS1") {
+            backupMsg = "暂不支持 .tmfaccounts，请导出 .wjdrpkg 再导入"
+            return
+        }
+        guard pwd.count >= 6 else { backupMsg = "密码至少 6 位"; return }
+        do {
+            let imported = try AccountBackup.importAccounts(pendingImportText, password: pwd)
+            if imported.isEmpty { backupMsg = "备份里没有可用账号"; return }
+            var list = TokenStore.accounts()
+            for im in imported {
+                if let idx = list.firstIndex(where: { $0.account == im.account }) {
+                    list[idx].sdkToken = im.sdkToken
+                    if list[idx].remark.isEmpty { list[idx].remark = im.remark }
+                } else {
+                    list.append(im)
+                }
+            }
+            TokenStore.saveAccounts(list)
+            accounts = list
+            backupMsg = "已导入 \(imported.count) 个账号"
+        } catch {
+            backupMsg = "导入失败（密码错误或文件损坏）"
+        }
     }
 
     private func switchAccount(_ a: TokenStore.Account) {
@@ -411,6 +506,24 @@ struct ContentView: View {
                 }
             }
             Section {
+                Button { showScanLogin = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "qrcode.viewfinder").font(.system(size: 22))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("微信扫码上号").font(.system(size: 15, weight: .semibold))
+                            Text("用另一台手机微信扫码确认，自动获取账号").font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            }
+            .alert("导出备份", isPresented: $showExportAsk) {
+                TextField("设置备份密码（至少 6 位）", text: $backupPwd)
+                Button("导出") { doExport() }
+                Button("取消", role: .cancel) { }
+            } message: { Text("用这个密码加密账号文件，导入时需要输入同样的密码") }
+            Section {
                 HStack {
                     Text("我的账号").font(.footnote).foregroundColor(.secondary)
                     Spacer()
@@ -506,6 +619,29 @@ struct ContentView: View {
                     }
                 }
             }
+            .alert("导入备份", isPresented: $showImportAsk) {
+                TextField("输入备份密码", text: $importPwd)
+                Button("导入") { doImport() }
+                Button("取消", role: .cancel) { }
+            } message: { Text("请输入导出时设置的密码") }
+            Section {
+                Text("账号备份（.wjdrpkg 加密，与安卓版通用）").font(.footnote).foregroundColor(.secondary)
+                HStack(spacing: 10) {
+                    Button { backupPwd = ""; showExportAsk = true } label: { Label("导出备份", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(.bordered).controlSize(.small)
+                    Button { showImportPicker = true } label: { Label("导入备份", systemImage: "square.and.arrow.down") }
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
+                if !backupMsg.isEmpty {
+                    Text(backupMsg).font(.caption).foregroundColor(.secondary)
+                }
+            }
+        }
+        .sheet(isPresented: $showScanLogin) {
+            ScanLoginView { fpid, sk, nick in addScannedAccount(fpid: fpid, token: sk, nick: nick) }
+        }
+        .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.data]) { result in
+            handleImportPick(result)
         }
     }
 
