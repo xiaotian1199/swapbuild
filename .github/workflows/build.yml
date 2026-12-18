@@ -32,7 +32,6 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project HealTool.xcodeproj -scheme HealTool -configuration Release -sdk iphoneos -archivePath "$PWD/build/HealTool.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          xcodebuild -project HealTool.xcodeproj -scheme HealTool2 -configuration Release -sdk iphoneos -archivePath "$PWD/build/HealTool2.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
           xcodebuild -project HealTool.xcodeproj -target AccountSwap -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$PWD/build_fw" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Package IPAs
         run: |
@@ -41,14 +40,9 @@ jobs:
           cd build
           zip -r -q HealTool-unsigned.ipa Payload
           cd ..
-          mkdir -p build2/Payload
-          cp -R build/HealTool2.xcarchive/Products/Applications/HealTool2.app build2/Payload/
-          cd build2
-          zip -r -q HealTool2-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: HealTool-unsigned-ipa
           path: |
             build/HealTool-unsigned.ipa
-            build2/HealTool2-unsigned.ipa
             build_fw/AccountSwap.framework

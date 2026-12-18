@@ -66,63 +66,6 @@ targets:
       - package: Tun2SocksKit
         product: Tun2SocksKit
 
-  HealTool2:
-    type: application
-    platform: iOS
-    sources:
-      - path: App
-        excludes:
-          - Info.plist
-          - Info2.plist
-          - HealTool.entitlements
-      - path: Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.xiaotian.heal.tool2
-        INFOPLIST_FILE: App/Info2.plist
-        GENERATE_INFOPLIST_FILE: NO
-        CODE_SIGN_ENTITLEMENTS: App/HealTool.entitlements
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_VERSION: "5.7"
-        DEVELOPMENT_TEAM: ""
-        DEPLOYMENT_POSTPROCESSING: YES
-        STRIP_INSTALLED_PRODUCT: YES
-        STRIP_SWIFT_SYMBOLS: YES
-        SWIFT_COMPILATION_MODE: wholemodule
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    dependencies:
-      - target: HealTunnel2
-  HealTunnel2:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: Tunnel
-        excludes:
-          - Info.plist
-          - HealTunnel.entitlements
-          - Resources
-      - path: Tunnel/Resources
-        buildPhase: resources
-      - path: Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.xiaotian.heal.tool2.tunnel
-        INFOPLIST_FILE: Tunnel/Info.plist
-        GENERATE_INFOPLIST_FILE: NO
-        CODE_SIGN_ENTITLEMENTS: Tunnel/HealTunnel.entitlements
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
-        SWIFT_VERSION: "5.7"
-        DEVELOPMENT_TEAM: ""
-        DEPLOYMENT_POSTPROCESSING: YES
-        STRIP_INSTALLED_PRODUCT: YES
-        STRIP_SWIFT_SYMBOLS: YES
-        SWIFT_COMPILATION_MODE: wholemodule
-    dependencies:
-      - package: Tun2SocksKit
-        product: Tun2SocksKit
   AccountSwap:
     type: framework
     platform: iOS
@@ -148,11 +91,5 @@ schemes:
     build:
       targets:
         HealTool: all
-    archive:
-      config: Release
-  HealTool2:
-    build:
-      targets:
-        HealTool2: all
     archive:
       config: Release
