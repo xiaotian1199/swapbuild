@@ -1,0 +1,14 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  b:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -project SwapBuild.xcodeproj -scheme AccountSwap -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$PWD/build_fw" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: framework
+          path: build_fw/AccountSwap.framework
