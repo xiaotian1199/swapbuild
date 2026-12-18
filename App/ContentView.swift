@@ -124,7 +124,7 @@ struct ContentView: View {
             TokenStore.setActive(acct)
             accounts = list
             activeAccount = acct
-            loginSaved = "已添加并切换到 account=\(acct)"
+            loginSaved = "已添加并启用账号 \(acct)，重开游戏后生效"
             return
         }
         guard let a = s.firstIndex(of: "{"), let b = s.lastIndex(of: "}"), a < b else {
@@ -154,7 +154,7 @@ struct ContentView: View {
             accounts = list
             activeAccount = acct
         }
-        loginSaved = "已保存 account=\(clean["account"] ?? "")"
+        loginSaved = "已添加并启用账号 \(clean["account"] ?? "")，重开游戏后生效"
     }
 
     private func switchAccount(_ a: TokenStore.Account) {
@@ -469,16 +469,41 @@ struct ContentView: View {
                 Button("取消", role: .cancel) { }
             }
             Section {
-                Text("添加上号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
-                TextEditor(text: $loginJSON)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(height: 76)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
-                Text("粘贴「账号----token」快速添加；也支持完整 loginauth 行")
+                Text("添加账号（仅保存在本机，用自己的账号）").font(.footnote).foregroundColor(.secondary)
+                ZStack(alignment: .topLeading) {
+                    if loginJSON.isEmpty {
+                        Text("账号----token")
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(.secondary.opacity(0.7))
+                            .padding(.top, 9).padding(.leading, 6)
+                    }
+                    TextEditor(text: $loginJSON)
+                        .font(.system(size: 12, design: .monospaced))
+                        .frame(height: 68)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                }
+                Text("格式：账号----token；也支持完整 loginauth 行")
                     .font(.caption2).foregroundColor(.secondary)
-                Button("添加上号") { saveLogin() }
+                HStack(spacing: 8) {
+                    Button {
+                        if let s = UIPasteboard.general.string { loginJSON = s }
+                    } label: { Label("粘贴", systemImage: "doc.on.clipboard") }
+                        .buttonStyle(.bordered).controlSize(.small)
+                    if !loginJSON.isEmpty {
+                        Button("清空") { loginJSON = "" }
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
+                    Spacer()
+                    Button { saveLogin() } label: { Label("添加并保存", systemImage: "plus.circle.fill") }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                }
                 if !loginSaved.isEmpty {
-                    Text(loginSaved).font(.caption).foregroundColor(.secondary)
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle").font(.caption).foregroundColor(.secondary)
+                        Text(loginSaved).font(.caption).foregroundColor(.secondary)
+                    }
                 }
             }
         }
