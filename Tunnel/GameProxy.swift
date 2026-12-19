@@ -909,7 +909,11 @@ final class GameProxy {
             pendingMoveCity = c
             pendingMoveAt = c.moveCityAt
             if pendingMoveAt > 0 {
-                DiagLog.shared.log("movecity scheduled at \(pendingMoveAt) (in \(Int(pendingMoveAt - now))s) mode=\(c.moveCityMode) kid=\(c.moveCityKid) x=\(c.moveCityX) y=\(c.moveCityY)")
+                let df = DateFormatter()
+                df.locale = Locale(identifier: "en_US_POSIX")
+                df.timeZone = TimeZone(identifier: "Asia/Shanghai")
+                df.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+                DiagLog.shared.log("movecity scheduled at \(df.string(from: Date(timeIntervalSince1970: pendingMoveAt))) (in \(Int(pendingMoveAt - now))s) mode=\(c.moveCityMode) kid=\(c.moveCityKid) x=\(c.moveCityX) y=\(c.moveCityY)")
             }
         }
         if let pc = pendingMoveCity, now >= pendingMoveAt {

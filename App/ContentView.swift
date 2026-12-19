@@ -24,6 +24,7 @@ struct ContentView: View {
     @AppStorage("moveCityY") private var moveCityY = 0
     @AppStorage("moveCityCmd") private var moveCityCmd = 0
     @AppStorage("moveCityAt") private var moveCityAt = 0.0
+    @AppStorage("moveTimeText") private var moveTimeText = ""
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -40,9 +41,8 @@ struct ContentView: View {
     @State private var moveKidText = ""
     @State private var moveXText = ""
     @State private var moveYText = ""
-    @State private var moveScheduled = false
-    @State private var moveCityAtDate = Date()
-    @State private var moveSecText = "0"
+    @State private var moveAlert = ""
+    @State private var showMoveAlert = false
     @State private var accounts: [TokenStore.Account] = []
     @State private var activeAccount = ""
     @State private var showTokens = false
@@ -694,6 +694,41 @@ struct ContentView: View {
         }
     }
 
+    private func sendMoveCity() {
+        let txt = moveTimeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if txt.isEmpty {
+            moveCityAt = 0
+        } else {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+            f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+            var d = f.date(from: txt)
+            if d == nil {
+                f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+                d = f.date(from: txt)
+            }
+            guard let dd = d else {
+                moveAlert = "时间格式不对，请用 2026-12-19 23:30:00 或 2026-12-19 23:30:00.500（北京时间）"
+                showMoveAlert = true
+                return
+            }
+            let ts = dd.timeIntervalSince1970
+            if ts <= Date().timeIntervalSince1970 + 1.0 {
+                let df = DateFormatter()
+                df.locale = Locale(identifier: "en_US_POSIX")
+                df.timeZone = TimeZone(identifier: "Asia/Shanghai")
+                df.dateFormat = "yyyy-MM-dd HH:mm:ss"
+                moveAlert = "时间必须晚于现在（当前北京时间 \(df.string(from: Date()))），已取消发送"
+                showMoveAlert = true
+                return
+            }
+            moveCityAt = ts
+        }
+        moveCityCmd += 1
+        TunnelManager.shared.pushConfig()
+    }
+
     private var marchPage: some View {
         form {
             Section {
@@ -715,33 +750,22 @@ struct ContentView: View {
                 HStack { Text("目标王国 kid"); Spacer(); TextField("", text: $moveKidText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveKidText) { v in if let n = Int(v) { moveCityKid = n } } }
                 HStack { Text("坐标 X"); Spacer(); TextField("", text: $moveXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveXText) { v in if let n = Int(v) { moveCityX = n } } }
                 HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
-                Toggle("定时执行", isOn: $moveScheduled)
-                if moveScheduled {
-                    DatePicker("时间", selection: $moveCityAtDate, displayedComponents: [.date, .hourAndMinute])
-                    HStack {
-                        Text("秒")
-                        Spacer()
-                        TextField("0", text: $moveSecText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 60)
-                    }
-                    Text("按手机本地时间；会等到该时刻再发送（需保持 VPN/游戏在线）")
-                        .font(.caption2).foregroundColor(.secondary)
+                HStack {
+                    Text("时间")
+                    Spacer()
+                    TextField("留空=立即", text: $moveTimeText)
+                        .font(.system(size: 13, design: .monospaced))
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
                 }
-                Button(moveScheduled ? "定时高迁" : "立即高迁") {
-                    if moveScheduled {
-                        let cal = Calendar.current
-                        var comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: moveCityAtDate)
-                        comps.second = max(0, min(59, Int(moveSecText) ?? 0))
-                        moveCityAt = cal.date(from: comps)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
-                    } else {
-                        moveCityAt = 0
-                    }
-                    moveCityCmd += 1
-                    TunnelManager.shared.pushConfig()
-                }
-                .buttonStyle(.borderedProminent)
+                Text("北京时间格式：2026-12-19 23:30:00 或带毫秒 2026-12-19 23:30:00.500；留空=立即执行")
+                    .font(.caption2).foregroundColor(.secondary)
+                Button("时间高迁") { sendMoveCity() }
+                    .buttonStyle(.borderedProminent)
+                    .alert("高迁时间", isPresented: $showMoveAlert) {
+                        Button("好", role: .cancel) { }
+                    } message: { Text(moveAlert) }
                 Text("需在游戏内进入世界地图、登录完成后点；结果看日志 movecity scheduled/send/resp")
                     .font(.caption2).foregroundColor(.secondary)
             }
