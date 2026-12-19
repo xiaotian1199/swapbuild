@@ -1,6 +1,6 @@
 ﻿import Foundation
 
-let TOOL_VERSION = "ios-0.146"
+let TOOL_VERSION = "ios-0.147"
 
 var GLOBAL_CONFIG = ToolConfig()
 
@@ -26,12 +26,6 @@ struct ToolConfig {
     var moveCityCmd: Int = 0
     var moveCityAt: Double = 0
     var moveCityEnabled: Bool = true
-    var swapEnabled: Bool = false
-    var swapHeads: String = ""
-    var swapTargetType: Int = 0
-    var swapX: Int = 0
-    var swapY: Int = 0
-    var swapFlagAbbr: String = ""
 
     func toDictionary() -> [String: Any] {
         return [
@@ -55,13 +49,7 @@ struct ToolConfig {
             "moveCityY": moveCityY,
             "moveCityCmd": moveCityCmd,
             "moveCityAt": moveCityAt,
-            "moveCityEnabled": moveCityEnabled,
-            "swapEnabled": swapEnabled,
-            "swapHeads": swapHeads,
-            "swapTargetType": swapTargetType,
-            "swapX": swapX,
-            "swapY": swapY,
-            "swapFlagAbbr": swapFlagAbbr
+            "moveCityEnabled": moveCityEnabled
         ]
     }
 
@@ -88,12 +76,6 @@ struct ToolConfig {
         c.moveCityCmd = d["moveCityCmd"] as? Int ?? 0
         c.moveCityAt = d["moveCityAt"] as? Double ?? 0
         c.moveCityEnabled = d["moveCityEnabled"] as? Bool ?? true
-        c.swapEnabled = d["swapEnabled"] as? Bool ?? false
-        c.swapHeads = d["swapHeads"] as? String ?? ""
-        c.swapTargetType = d["swapTargetType"] as? Int ?? 0
-        c.swapX = d["swapX"] as? Int ?? 0
-        c.swapY = d["swapY"] as? Int ?? 0
-        c.swapFlagAbbr = d["swapFlagAbbr"] as? String ?? ""
         return c
     }
 
@@ -120,13 +102,7 @@ struct ToolConfig {
             moveCityY: d.integer(forKey: "moveCityY"),
             moveCityCmd: d.integer(forKey: "moveCityCmd"),
             moveCityAt: d.double(forKey: "moveCityAt"),
-            moveCityEnabled: d.object(forKey: "moveCityEnabled") == nil ? true : d.bool(forKey: "moveCityEnabled"),
-            swapEnabled: d.bool(forKey: "swapEnabled"),
-            swapHeads: d.string(forKey: "swapHeads") ?? "",
-            swapTargetType: d.integer(forKey: "swapTargetType"),
-            swapX: d.integer(forKey: "swapX"),
-            swapY: d.integer(forKey: "swapY"),
-            swapFlagAbbr: d.string(forKey: "swapFlagAbbr") ?? ""
+            moveCityEnabled: d.object(forKey: "moveCityEnabled") == nil ? true : d.bool(forKey: "moveCityEnabled")
         )
     }
 }
