@@ -697,11 +697,18 @@ struct ContentView: View {
                     Text("B: 同session重放两次").tag(2)
                     Text("C: 2001 count=0").tag(3)
                     Text("D: 2001 count=-1").tag(4)
+                    Text("E: cheat_add 301901").tag(5)
+                    Text("F: cheat_get_count 301901").tag(6)
+                    Text("G: cheat_use_item 301901").tag(7)
+                    Text("H: 5703 itemid=301951").tag(8)
+                    Text("I: 5703 itemid=200301").tag(9)
+                    Text("J: 5703 连发两条(不同session)").tag(10)
+                    Text("K: 同session 2秒后重发").tag(11)
                 }
                 .onChange(of: marchProbe) { _ in
                     TunnelManager.shared.pushConfig()
                 }
-                Text("探测时暂停正常加速，每种探针每次行军只发一次；测完把模式切回关闭。B 需要背包里有 301901。")
+                Text("探测时暂停正常加速，每种探针每次行军只发一次；测完把模式切回关闭。B/J/K 需要背包里有 301901；E/F/G 可能被服务器拒绝权限。")
                     .font(.caption2).foregroundColor(.secondary)
             }
             Section {

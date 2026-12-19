@@ -78,6 +78,7 @@ final class GameProxy {
     private var pendingProbe: [Int: String] = [:]
     private var probeDoneFor: Set<Int64> = []
     private var probeBuyDone = false
+    private var lastProbeMode = 0
     private var recentNames: [Int: String] = [:]
     private var recentAt: [Int: Double] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
@@ -517,7 +518,13 @@ final class GameProxy {
             return
         }
         if !GLOBAL_CONFIG.marchSpeedEnabled { return }
-        if GLOBAL_CONFIG.marchProbe != 0 {
+        let pm = GLOBAL_CONFIG.marchProbe
+        if pm != lastProbeMode {
+            lastProbeMode = pm
+            probeDoneFor.removeAll()
+            probeBuyDone = false
+        }
+        if pm != 0 {
             runProbes()
             return
         }
@@ -571,6 +578,28 @@ final class GameProxy {
     private func runProbes() {
         let mode = GLOBAL_CONFIG.marchProbe
         let now = Date().timeIntervalSince1970
+        if mode >= 5 && mode <= 7 {
+            if !probeBuyDone {
+                var pname = ""
+                var pfields: [String: Any] = [:]
+                if mode == 5 {
+                    pname = "req_cheat_add"
+                    pfields = ["data": [["id": Int64(301901), "count": Int64(1)]]]
+                } else if mode == 6 {
+                    pname = "req_cheat_get_count"
+                    pfields = ["id": Int64(301901)]
+                } else {
+                    pname = "req_cheat_use_item"
+                    pfields = ["id": Int64(301901), "count": Int64(1)]
+                }
+                if let s = sendRequest(pname, pfields) {
+                    probeBuyDone = true
+                    pendingProbe[s] = "PROBE\(mode)"
+                    DiagLog.shared.log("probe\(mode) \(pname) sent")
+                }
+            }
+            return
+        }
         if mode == 3 || mode == 4 {
             if !probeBuyDone {
                 probeBuyDone = true
@@ -607,6 +636,43 @@ final class GameProxy {
                         DiagLog.shared.log("probe2 duplicate same session=\(s1) march=\(id)")
                     } else {
                         nextSession = s1 + 1
+                    }
+                }
+            } else if mode == 8 || mode == 9 {
+                let iid: Int64 = (mode == 8) ? 301951 : 200301
+                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": iid, "owner": selfUid]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s] = "PROBE\(mode)"
+                    DiagLog.shared.log("probe\(mode) itemid=\(iid) sent march=\(id)")
+                }
+            } else if mode == 10 {
+                if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s1] = "PROBE10a"
+                    lastInjectAt = 0
+                    if let s2 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
+                        pendingProbe[s2] = "PROBE10b"
+                        DiagLog.shared.log("probe10 two sessions \(s1) and \(s2) march=\(id)")
+                    } else {
+                        DiagLog.shared.log("probe10 second send failed march=\(id)")
+                    }
+                }
+            } else if mode == 11 {
+                if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s1] = "PROBE11a"
+                    DiagLog.shared.log("probe11 first session=\(s1) march=\(id)")
+                    let savedNext = nextSession
+                    q.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                        guard let self = self, !self.closed else { return }
+                        self.nextSession = s1
+                        self.lastInjectAt = 0
+                        if let s2 = self.sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": self.selfUid]), s2 == s1 {
+                            self.pending[s1] = "req_world_march_speedup"
+                            self.pendingProbe[s1] = "PROBE11b"
+                            DiagLog.shared.log("probe11 resend session=\(s2) after 2s march=\(id)")
+                        }
+                        self.nextSession = max(savedNext, s1 + 1)
                     }
                 }
             }
