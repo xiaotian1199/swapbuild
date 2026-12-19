@@ -46,6 +46,10 @@ struct ContentView: View {
     @State private var showGroupEdit = false
     @State private var groupTarget = ""
     @State private var groupEditValue = ""
+    @State private var selecting = false
+    @State private var selectedSet: Set<String> = []
+    @State private var showBatchGroup = false
+    @State private var showBatchDeleteConfirm = false
 
     private let numberFormatter: NumberFormatter = {
         let f = NumberFormatter()
@@ -266,6 +270,69 @@ struct ContentView: View {
             TokenStore.saveAccounts(list)
             accounts = list
         }
+    }
+
+    @ViewBuilder
+    private func accountInfo(_ a: TokenStore.Account) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(a.remark.isEmpty ? "账号 \(a.account)" : a.remark)
+                    .font(.system(size: 15, weight: .semibold))
+                if a.account == activeAccount {
+                    Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.green.opacity(0.28)).cornerRadius(4)
+                }
+                if let sc = a.social, !sc.isEmpty {
+                    Text(socialLabel(sc)).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Color.blue.opacity(0.22)).cornerRadius(4)
+                }
+            }
+            if !a.remark.isEmpty {
+                Text(a.account).font(.caption2).foregroundColor(.secondary)
+            }
+            Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(.secondary)
+                .lineLimit(1).truncationMode(.middle)
+        }
+    }
+
+    private func toggleSelect(_ account: String) {
+        if selectedSet.contains(account) { selectedSet.remove(account) } else { selectedSet.insert(account) }
+    }
+
+    private func toggleSelectAll() {
+        let visible = Set(filteredAccounts.map { $0.account })
+        if !visible.isEmpty && visible.isSubset(of: selectedSet) {
+            selectedSet.subtract(visible)
+        } else {
+            selectedSet.formUnion(visible)
+        }
+    }
+
+    private func applyGroupToSelected(_ g: String) {
+        guard !selectedSet.isEmpty else { return }
+        let name = g.trimmingCharacters(in: .whitespacesAndNewlines)
+        var list = TokenStore.accounts()
+        for i in list.indices where selectedSet.contains(list[i].account) {
+            list[i].group = name.isEmpty ? nil : name
+        }
+        TokenStore.saveAccounts(list)
+        accounts = list
+    }
+
+    private func deleteSelected() {
+        guard !selectedSet.isEmpty else { return }
+        let removed = selectedSet
+        let list = TokenStore.accounts().filter { !removed.contains($0.account) }
+        TokenStore.saveAccounts(list)
+        if !activeAccount.isEmpty && removed.contains(activeAccount) {
+            TokenStore.setActive("")
+            activeAccount = ""
+        }
+        accounts = list
+        selectedSet.removeAll()
+        selecting = false
     }
 
     private func socialLabel(_ s: String) -> String {
@@ -662,6 +729,12 @@ struct ContentView: View {
                 HStack {
                     Text("我的账号").font(.footnote).foregroundColor(.secondary)
                     Spacer()
+                    Button(selecting ? "完成" : "选择") {
+                        selecting.toggle()
+                        if !selecting { selectedSet.removeAll() }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
                     Text("显示Token").font(.caption2).foregroundColor(.secondary)
                     Toggle("", isOn: $showTokens).labelsHidden()
                 }
@@ -715,45 +788,63 @@ struct ContentView: View {
                                 .foregroundColor(.secondary)
                                 .padding(.top, 4)
                         }
-                        HStack(spacing: 10) {
-                            Image(systemName: a.account == activeAccount ? "checkmark.circle.fill" : "person.circle")
-                                .font(.system(size: 26))
-                                .foregroundColor(a.account == activeAccount ? .green : .secondary)
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(a.remark.isEmpty ? "账号 \(a.account)" : a.remark)
-                                        .font(.system(size: 15, weight: .semibold))
-                                    if a.account == activeAccount {
-                                        Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Color.green.opacity(0.28)).cornerRadius(4)
-                                    }
-                                    if let sc = a.social, !sc.isEmpty {
-                                        Text(socialLabel(sc)).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
-                                            .background(Color.blue.opacity(0.22)).cornerRadius(4)
-                                    }
-                                }
-                                if !a.remark.isEmpty {
-                                    Text(a.account).font(.caption2).foregroundColor(.secondary)
-                                }
-                                Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1).truncationMode(.middle)
+                        if selecting {
+                            HStack(spacing: 10) {
+                                Image(systemName: selectedSet.contains(a.account) ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 22))
+                                    .foregroundColor(selectedSet.contains(a.account) ? .blue : .secondary)
+                                accountInfo(a)
+                                Spacer(minLength: 4)
                             }
-                            Spacer(minLength: 4)
-                            Button("使用") { switchAccount(a) }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                                .disabled(a.account == activeAccount)
-                            Menu {
-                                Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }
-                                Button("分组") { groupTarget = a.account; groupEditValue = a.group ?? ""; showGroupEdit = true }
-                                Button("删除", role: .destructive) { deleteAccount(a) }
-                            } label: {
-                                Image(systemName: "ellipsis.circle").font(.system(size: 20))
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                            .onTapGesture { toggleSelect(a.account) }
+                        } else {
+                            HStack(spacing: 10) {
+                                Image(systemName: a.account == activeAccount ? "checkmark.circle.fill" : "person.circle")
+                                    .font(.system(size: 26))
+                                    .foregroundColor(a.account == activeAccount ? .green : .secondary)
+                                accountInfo(a)
+                                Spacer(minLength: 4)
+                                Button("使用") { switchAccount(a) }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .disabled(a.account == activeAccount)
+                                Menu {
+                                    Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }
+                                    Button("分组") { groupTarget = a.account; groupEditValue = a.group ?? ""; showGroupEdit = true }
+                                    Button("删除", role: .destructive) { deleteAccount(a) }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle").font(.system(size: 20))
+                                }
                             }
+                            .padding(.vertical, 2)
                         }
-                        .padding(.vertical, 2)
+                    }
+                }
+                if selecting {
+                    HStack(spacing: 8) {
+                        Button(selectedSet.count == filteredAccounts.count && !filteredAccounts.isEmpty ? "取消全选" : "全选") {
+                            toggleSelectAll()
+                        }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        Button("分组") { showBatchGroup = true }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .disabled(selectedSet.isEmpty)
+                        Button("删除") { showBatchDeleteConfirm = true }
+                            .buttonStyle(.bordered).controlSize(.small).tint(.red)
+                            .disabled(selectedSet.isEmpty)
+                            .alert("删除账号", isPresented: $showBatchDeleteConfirm) {
+                                Button("删除 \(selectedSet.count) 个", role: .destructive) { deleteSelected() }
+                                Button("取消", role: .cancel) { }
+                            } message: {
+                                Text("删除后不可恢复（游戏内账号不受影响）")
+                            }
+                        Spacer()
+                        Text("已选 \(selectedSet.count)").font(.caption).foregroundColor(.secondary)
+                    }
+                    .sheet(isPresented: $showBatchGroup) {
+                        GroupPickView(account: "\(selectedSet.count) 个账号", current: "", groups: groupNames) { g in applyGroupToSelected(g) }
                     }
                 }
                 if !loginSaved.isEmpty {
