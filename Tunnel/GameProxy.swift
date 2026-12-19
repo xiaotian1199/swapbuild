@@ -904,7 +904,13 @@ final class GameProxy {
         }
         let nowSec = Int64(now)
         let c = GLOBAL_CONFIG
-        if c.moveCityCmd != lastMoveCmd, loginReady, gameInitSeen, !xorKey.isEmpty {
+        if !c.moveCityEnabled {
+            if pendingMoveCity != nil {
+                pendingMoveCity = nil
+                pendingMoveAt = 0
+                DiagLog.shared.log("movecity pending cancelled: switch off")
+            }
+        } else if c.moveCityCmd != lastMoveCmd, loginReady, gameInitSeen, !xorKey.isEmpty {
             lastMoveCmd = c.moveCityCmd
             pendingMoveCity = c
             pendingMoveAt = c.moveCityAt
@@ -916,7 +922,7 @@ final class GameProxy {
                 DiagLog.shared.log("movecity scheduled at \(df.string(from: Date(timeIntervalSince1970: pendingMoveAt))) (in \(Int(pendingMoveAt - now))s) mode=\(c.moveCityMode) kid=\(c.moveCityKid) x=\(c.moveCityX) y=\(c.moveCityY)")
             }
         }
-        if let pc = pendingMoveCity, now >= pendingMoveAt {
+        if c.moveCityEnabled, let pc = pendingMoveCity, now >= pendingMoveAt {
             if performMoveCity(pc) {
                 pendingMoveCity = nil
                 pendingMoveAt = 0

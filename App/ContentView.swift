@@ -24,6 +24,7 @@ struct ContentView: View {
     @AppStorage("moveCityY") private var moveCityY = 0
     @AppStorage("moveCityCmd") private var moveCityCmd = 0
     @AppStorage("moveCityAt") private var moveCityAt = 0.0
+    @AppStorage("moveCityEnabled") private var moveCityEnabled = true
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -107,6 +108,9 @@ struct ContentView: View {
             TunnelManager.shared.pushConfig()
         }
         .onChange(of: marchSpeedUseDiamond) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: moveCityEnabled) { _ in
             TunnelManager.shared.pushConfig()
         }
         .onAppear {
@@ -720,11 +724,7 @@ struct ContentView: View {
         form {
             Section {
                 Toggle("自动行军加速", isOn: $marchSpeedEnabled)
-                Text("打开后：检测到自己的行军就持续用二阶行军加速道具（301901），直到行军结束或道具用完")
-                    .font(.caption).foregroundColor(.secondary)
                 Toggle("道具用完用钻石购买", isOn: $marchSpeedUseDiamond)
-                Text("没有 301901 道具时：自动 2001 批量购买再发 5703 加速；关闭则没道具就停")
-                    .font(.caption).foregroundColor(.secondary)
             }
         }
     }
@@ -732,8 +732,7 @@ struct ContentView: View {
     private var moveCityPage: some View {
         form {
             Section {
-                Text("定点高迁（使用高级迁城道具 610104，服务器扣除）")
-                    .font(.footnote).foregroundColor(.secondary)
+                Toggle("高迁", isOn: $moveCityEnabled)
                 Picker("模式", selection: $moveCityMode) {
                     Text("自动").tag(0)
                     Text("当前王国").tag(1)
@@ -750,15 +749,6 @@ struct ContentView: View {
                 Picker("秒", selection: $moveSecond) {
                     ForEach(0..<60, id: \.self) { sv in Text(String(format: "%02d", sv)).tag(sv) }
                 }
-            } header: {
-                Text("选择执行时间（北京时间）")
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("当前北京时间：\(bjFormatter.string(from: nowDate))")
-                    Text("已选时间：\(moveSelectedText)")
-                }
-                .font(.caption)
-                .foregroundColor(.secondary)
             }
             Section {
                 Button {
@@ -770,6 +760,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .disabled(!moveCityEnabled)
                 .alert("时间高迁", isPresented: $showMoveAlert) {
                     Button("好", role: .cancel) { }
                 } message: { Text(moveAlert) }

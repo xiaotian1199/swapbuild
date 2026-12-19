@@ -1,6 +1,6 @@
 ﻿import Foundation
 
-let TOOL_VERSION = "ios-0.136"
+let TOOL_VERSION = "ios-0.137"
 
 var GLOBAL_CONFIG = ToolConfig()
 
@@ -25,6 +25,7 @@ struct ToolConfig {
     var moveCityY: Int = 0
     var moveCityCmd: Int = 0
     var moveCityAt: Double = 0
+    var moveCityEnabled: Bool = true
 
     func toDictionary() -> [String: Any] {
         return [
@@ -47,7 +48,8 @@ struct ToolConfig {
             "moveCityX": moveCityX,
             "moveCityY": moveCityY,
             "moveCityCmd": moveCityCmd,
-            "moveCityAt": moveCityAt
+            "moveCityAt": moveCityAt,
+            "moveCityEnabled": moveCityEnabled
         ]
     }
 
@@ -73,6 +75,7 @@ struct ToolConfig {
         c.moveCityY = d["moveCityY"] as? Int ?? 0
         c.moveCityCmd = d["moveCityCmd"] as? Int ?? 0
         c.moveCityAt = d["moveCityAt"] as? Double ?? 0
+        c.moveCityEnabled = d["moveCityEnabled"] as? Bool ?? true
         return c
     }
 
@@ -98,7 +101,8 @@ struct ToolConfig {
             moveCityX: d.integer(forKey: "moveCityX"),
             moveCityY: d.integer(forKey: "moveCityY"),
             moveCityCmd: d.integer(forKey: "moveCityCmd"),
-            moveCityAt: d.double(forKey: "moveCityAt")
+            moveCityAt: d.double(forKey: "moveCityAt"),
+            moveCityEnabled: d.object(forKey: "moveCityEnabled") == nil ? true : d.bool(forKey: "moveCityEnabled")
         )
     }
 }
