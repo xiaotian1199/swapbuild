@@ -437,10 +437,10 @@ final class GameProxy {
             let kid = cityKid > 0 ? cityKid : homeKid
             var sentOne = false
             if c.swapTargetType == 2 {
-                if let s = sendRequest("req_world_alliance_building_detail", ["point": pt]) {
-                    recentNames[s] = "req_world_alliance_building_detail"
+                if let s = sendRequest("req_world_alliance_building_watch", ["point": pt, "full_data": true]) {
+                    recentNames[s] = "req_world_alliance_building_watch"
                     sentOne = true
-                    DiagLog.shared.log("swap building_detail send point=\(tp.0),\(tp.1)")
+                    DiagLog.shared.log("swap building_watch send point=\(tp.0),\(tp.1)")
                 }
             } else {
                 if let s = sendRequest("req_world_fort_info", ["point": pt, "kid": kid]) {
@@ -650,6 +650,16 @@ final class GameProxy {
             if let d = m["change"] as? [String: Any] { parseMapObj(d) }
         case "notify_world_fort_defenses":
             handleFortDefenses(m)
+        case "notify_alliance_building_watch_all", "notify_alliance_building_watch_update":
+            var ownersArr: [Any] = []
+            if let arr = m["marches"] as? [Any] {
+                for x in arr {
+                    if let d = x as? [String: Any], let pi = d["playerinfo"] as? [String: Any], let uv = pi["uid"] {
+                        ownersArr.append(["owner": uv])
+                    }
+                }
+            }
+            evaluateDefense(ownersArr, captain: 0)
         default:
             break
         }
