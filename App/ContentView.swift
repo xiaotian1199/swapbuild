@@ -744,8 +744,6 @@ struct ContentView: View {
                 HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
                 DatePicker("日期时间", selection: $moveDate, displayedComponents: [.date, .hourAndMinute])
                     .environment(\.timeZone, bjTZ)
-            }
-            Section {
                 Picker("秒", selection: $moveSecond) {
                     ForEach(0..<60, id: \.self) { sv in Text(String(format: "%02d", sv)).tag(sv) }
                 }
