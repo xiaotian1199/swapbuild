@@ -214,7 +214,7 @@ final class GameProxy {
                     } else {
                         DiagLog.shared.log("c2s loginauth s=\(session) \(m)")
                     }
-                } else if p.name.contains("hospital") || p.name.contains("barrack") || p.name.contains("queue") {
+                } else if p.name.contains("hospital") || p.name.contains("barrack") || p.name.contains("queue") || p.name.contains("fort") || p.name.contains("watch") || p.name.contains("alliance_building") || p.name.contains("capital") {
                     DiagLog.shared.log(line)
                 } else {
                     budgetLog(line)
@@ -493,6 +493,9 @@ final class GameProxy {
 
     private func onNotify(_ name: String, _ m: [String: Any]) {
         let now = Date().timeIntervalSince1970
+        if name.contains("fort") || name.contains("watch") || name.contains("alliance_building") {
+            DiagLog.shared.log("s2c \(name) \(prefix("\(m)", 300))")
+        }
         if name == "notify_base_info", let k = m["kid"] {
             let v = SprotoCodec.toInt(k)
             if v > 0 { homeKid = v }
