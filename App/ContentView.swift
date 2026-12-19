@@ -18,7 +18,6 @@ struct ContentView: View {
     @AppStorage("marchSpeedEnabled") private var marchSpeedEnabled = false
     @AppStorage("marchSpeedIntervalMs") private var marchSpeedIntervalMs = 1000
     @AppStorage("marchSpeedUseDiamond") private var marchSpeedUseDiamond = true
-    @AppStorage("marchProbe") private var marchProbe = 0
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -689,50 +688,6 @@ struct ContentView: View {
                 Toggle("道具用完用钻石购买", isOn: $marchSpeedUseDiamond)
                 Text("没有 301901 道具时：自动 2001 批量购买再发 5703 加速；关闭则没道具就停")
                     .font(.caption).foregroundColor(.secondary)
-            }
-            Section {
-                Picker("探测模式（仅测试）", selection: $marchProbe) {
-                    Text("关闭").tag(0)
-                    Text("A: 5703 itemid=0").tag(1)
-                    Text("B: 同session重放两次").tag(2)
-                    Text("C: 2001 count=0").tag(3)
-                    Text("D: 2001 count=-1").tag(4)
-                    Text("E: cheat_add 301901").tag(5)
-                    Text("F: cheat_get_count 301901").tag(6)
-                    Text("G: cheat_use_item 301901").tag(7)
-                    Text("H: 5703 itemid=301951").tag(8)
-                    Text("I: 5703 itemid=200301").tag(9)
-                    Text("J: 5703 连发两条(不同session)").tag(10)
-                    Text("K: 同session 2秒后重发").tag(11)
-                    Text("L: 5703 itemid=-301901").tag(12)
-                    Text("M: 2001 count=1 use=true").tag(13)
-                    Text("N: 5703 itemid=999999999").tag(14)
-                    Text("O: 5703 owner=0").tag(15)
-                    Text("P: cheat_echo").tag(16)
-                    Text("Q: use_item 301901").tag(17)
-                    Text("R: 场景加速协议探测").tag(18)
-                }
-                .onChange(of: marchProbe) { _ in
-                    TunnelManager.shared.pushConfig()
-                }
-                Text("探测时暂停正常加速，每种探针每次行军只发一次；测完把模式切回关闭。B/J/K 需要背包里有 301901；E/F/G 可能被服务器拒绝权限。")
-                    .font(.caption2).foregroundColor(.secondary)
-            }
-            Section {
-                HStack {
-                    Text("最小间隔")
-                    Spacer()
-                    TextField("", text: $marchIntervalText)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 80)
-                        .onChange(of: marchIntervalText) { v in
-                            if let n = Int(v) { marchSpeedIntervalMs = max(0, min(600000, n)) }
-                        }
-                    Text("ms")
-                }
-                Text("每次加速请求之间的最小间隔，默认 1000ms；设小更频繁，设大更稳")
-                    .font(.caption2).foregroundColor(.secondary)
             }
         }
     }

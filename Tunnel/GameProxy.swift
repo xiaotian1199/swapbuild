@@ -75,10 +75,6 @@ final class GameProxy {
     private var marchNextAllowedAt: [Int64: Double] = [:]
     private var marchAttemptAt: [Int64: Double] = [:]
     private var marchServerGap: Double = 0.18
-    private var pendingProbe: [Int: String] = [:]
-    private var probeDoneFor: Set<Int64> = []
-    private var probeBuyDone = false
-    private var lastProbeMode = 0
     private var recentNames: [Int: String] = [:]
     private var recentAt: [Int: Double] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
@@ -349,6 +345,22 @@ final class GameProxy {
         }
     }
 
+    private func mergeWounds(_ obj: Any?) {
+        guard let arr = obj as? [Any] else { return }
+        for x in arr {
+            if let d = x as? [String: Any] {
+                var k = SprotoCodec.toInt(d["k"] ?? Int64(0))
+                if k <= 0 { k = SprotoCodec.toInt(d["id"] ?? Int64(0)) }
+                var v = SprotoCodec.toInt(d["v"] ?? Int64(0))
+                if v <= 0 { v = SprotoCodec.toInt(d["count"] ?? Int64(0)) }
+                if k > 0 {
+                    if v > 0 { wounded[k] = v } else { wounded.removeValue(forKey: k) }
+                }
+            }
+        }
+        DiagLog.shared.log("mergeWounds total=\(wounded.values.reduce(0, +)) types=\(wounded.count)")
+    }
+
     private func onNotify(_ name: String, _ m: [String: Any]) {
         let now = Date().timeIntervalSince1970
         switch name {
@@ -518,18 +530,6 @@ final class GameProxy {
             return
         }
         if !GLOBAL_CONFIG.marchSpeedEnabled { return }
-        let pm = GLOBAL_CONFIG.marchProbe
-        if pm != lastProbeMode {
-            lastProbeMode = pm
-            probeDoneFor.removeAll()
-            probeBuyDone = false
-        }
-        if pm != 0 {
-            runProbes()
-            return
-        }
-        probeDoneFor.removeAll()
-        probeBuyDone = false
         let gap = max(0.0, Double(GLOBAL_CONFIG.marchSpeedIntervalMs) / 1000.0)
         for (id, end) in marchEnd {
             if end <= nowSec {
@@ -575,176 +575,13 @@ final class GameProxy {
         }
     }
 
-    private func runProbes() {
-        let mode = GLOBAL_CONFIG.marchProbe
-        let now = Date().timeIntervalSince1970
-        if mode >= 5 && mode <= 7 {
-            if !probeBuyDone {
-                var pname = ""
-                var pfields: [String: Any] = [:]
-                if mode == 5 {
-                    pname = "req_cheat_add"
-                    pfields = ["data": [["id": Int64(301901), "count": Int64(1)]]]
-                } else if mode == 6 {
-                    pname = "req_cheat_get_count"
-                    pfields = ["id": Int64(301901)]
-                } else {
-                    pname = "req_cheat_use_item"
-                    pfields = ["id": Int64(301901), "count": Int64(1)]
-                }
-                if let s = sendRequest(pname, pfields) {
-                    probeBuyDone = true
-                    pendingProbe[s] = "PROBE\(mode)"
-                    DiagLog.shared.log("probe\(mode) \(pname) sent")
-                }
-            }
-            return
-        }
-        if mode == 16 {
-            if !probeBuyDone, let s = sendRequest("req_cheat_echo", ["payload": "ping"]) {
-                probeBuyDone = true
-                pendingProbe[s] = "PROBE16"
-                DiagLog.shared.log("probe16 cheat_echo sent")
-            }
-            return
-        }
-        if mode == 17 {
-            if !probeBuyDone {
-                if let s = sendRequest("req_use_item", ["id": Int64(301901), "count": Int64(1), "extra": ["option": Int64(0), "immediate_use": true, "target": Int64(0)]]) {
-                    probeBuyDone = true
-                    pendingProbe[s] = "PROBE17"
-                    DiagLog.shared.log("probe17 use_item 301901 sent")
-                }
-            }
-            return
-        }
-        if mode == 13 {
-            if !probeBuyDone, let s = sendRequest("req_shop_quick_buy", ["id": Int64(301901), "count": Int64(1), "use": true]) {
-                probeBuyDone = true
-                pendingProbe[s] = "PROBE13"
-                DiagLog.shared.log("probe13 quickbuy use=true sent")
-            }
-            return
-        }
-        if mode == 3 || mode == 4 {
-            if !probeBuyDone {
-                probeBuyDone = true
-                let cnt: Int64 = (mode == 3) ? 0 : -1
-                if let s = sendRequest("req_shop_quick_buy", ["id": Int64(301901), "count": cnt, "use": false]) {
-                    pendingProbe[s] = "PROBE\(mode)"
-                    DiagLog.shared.log("probe\(mode) buy sent id=301901 count=\(cnt)")
-                } else {
-                    probeBuyDone = false
-                }
-            }
-            return
-        }
-        for (id, end) in marchEnd {
-            if end <= Int64(now) { continue }
-            if (marchOwner[id] ?? 0) != selfUid { continue }
-            if probeDoneFor.contains(id) { continue }
-            if mode == 1 {
-                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(0), "owner": selfUid]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s] = "PROBE1"
-                    DiagLog.shared.log("probe1 itemid=0 sent march=\(id)")
-                }
-            } else if mode == 2 {
-                if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s1] = "PROBE2a"
-                    DiagLog.shared.log("probe2 preItem301901=\(inventory[301901] ?? 0)")
-                    nextSession = s1
-                    lastInjectAt = 0
-                    if let s2 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]), s2 == s1 {
-                        pending[s1] = "req_world_march_speedup"
-                        pendingProbe[s1] = "PROBE2"
-                        DiagLog.shared.log("probe2 duplicate same session=\(s1) march=\(id)")
-                    } else {
-                        nextSession = s1 + 1
-                    }
-                }
-            } else if mode == 8 || mode == 9 {
-                let iid: Int64 = (mode == 8) ? 301951 : 200301
-                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": iid, "owner": selfUid]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s] = "PROBE\(mode)"
-                    DiagLog.shared.log("probe\(mode) itemid=\(iid) sent march=\(id)")
-                }
-            } else if mode == 12 || mode == 14 {
-                let iid: Int64 = (mode == 12) ? -301901 : 999999999
-                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": iid, "owner": selfUid]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s] = "PROBE\(mode)"
-                    DiagLog.shared.log("probe\(mode) itemid=\(iid) sent march=\(id)")
-                }
-            } else if mode == 15 {
-                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": Int64(0)]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s] = "PROBE15"
-                    DiagLog.shared.log("probe15 owner=0 itemid=301901 sent march=\(id)")
-                }
-            } else if mode == 18 {
-                probeDoneFor.insert(id)
-                let list: [(String, [String: Any])] = [
-                    ("req_arsenal_war_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]),
-                    ("req_arsenal_league_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]),
-                    ("req_frostfire_war_march_speedup", ["id": id, "itemid": Int64(301901)]),
-                    ("req_triangle_war_march_speedup", ["id": id, "itemid": Int64(301901)]),
-                    ("req_supremacy_war_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]),
-                    ("req_brawl_war_march_speedup", ["id": id, "itemid": Int64(301901)])
-                ]
-                for (pname, pfields) in list {
-                    lastInjectAt = 0
-                    if let s = sendRequest(pname, pfields) {
-                        pendingProbe[s] = "PROBE18_\(pname)"
-                        DiagLog.shared.log("probe18 \(pname) sent march=\(id)")
-                    }
-                }
-            } else if mode == 10 {
-                if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s1] = "PROBE10a"
-                    lastInjectAt = 0
-                    if let s2 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
-                        pendingProbe[s2] = "PROBE10b"
-                        DiagLog.shared.log("probe10 two sessions \(s1) and \(s2) march=\(id)")
-                    } else {
-                        DiagLog.shared.log("probe10 second send failed march=\(id)")
-                    }
-                }
-            } else if mode == 11 {
-                if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
-                    probeDoneFor.insert(id)
-                    pendingProbe[s1] = "PROBE11a"
-                    DiagLog.shared.log("probe11 first session=\(s1) march=\(id)")
-                    let savedNext = nextSession
-                    q.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                        guard let self = self, !self.closed else { return }
-                        self.nextSession = s1
-                        self.lastInjectAt = 0
-                        if let s2 = self.sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": self.selfUid]), s2 == s1 {
-                            self.pending[s1] = "req_world_march_speedup"
-                            self.pendingProbe[s1] = "PROBE11b"
-                            DiagLog.shared.log("probe11 resend session=\(s2) after 2s march=\(id)")
-                        }
-                        self.nextSession = max(savedNext, s1 + 1)
-                    }
-                }
-            }
-        }
-    }
-
     private func onResponse(_ name: String, _ m: [String: Any], _ session: Int) {
         let code = SprotoCodec.toInt(m["code"] ?? Int64(-1))
         DiagLog.shared.log("resp \(name) code=\(code) \(prefix("\(m)", 140))")
-        if let pn = pendingProbe.removeValue(forKey: session) {
-            DiagLog.shared.log("\(pn) resp code=\(code) \(prefix("\(m)", 120))")
-        }
         switch name {
         case "req_hospital_heal_soldier":
             if code == 0 { healHelpAsked = false }
-            if m["wound_soldiers"] != nil { wounded = parseWounds(m["wound_soldiers"]) }
+            if m["wound_soldiers"] != nil { mergeWounds(m["wound_soldiers"]) }
             if let hd = m["heal_data"] as? [String: Any] { healFinish = SprotoCodec.toInt(hd["finish_ts"] ?? Int64(0)) }
         case "req_barrack_train_soldier":
             trainAwaiting.removeAll()
@@ -829,10 +666,6 @@ final class GameProxy {
                 }
             }
         case "req_shop_quick_buy":
-            guard pendingBuyMarch[session] != nil else {
-                DiagLog.shared.log("buy probe resp code=\(code) (no state change)")
-                break
-            }
             buyInFlight = false
             let nowB = Date().timeIntervalSince1970
             let bmid = pendingBuyMarch.removeValue(forKey: session) ?? 0
@@ -995,7 +828,10 @@ final class GameProxy {
         }
         let now = Date().timeIntervalSince1970
         if !pendingAt.isEmpty {
-            let expired = pendingAt.filter { now - $0.value > 20 }.map { $0.key }
+            let expired = pendingAt.filter { elem in
+                let lim: Double = (pending[elem.key] == "req_hospital_speed_up") ? 6.0 : 20.0
+                return now - elem.value > lim
+            }.map { $0.key }
             for s in expired {
                 pendingAt.removeValue(forKey: s)
                 pending.removeValue(forKey: s)
@@ -1068,7 +904,9 @@ final class GameProxy {
                             let need = max(1, (remaining + dur - 1) / dur)
                             let k = min(avail, need)
                             lastHealSpeedAt = now
-                            _ = sendRequest("req_hospital_speed_up", ["use_diamond": false, "items": [["id": id, "count": k]]])
+                            if sendRequest("req_hospital_speed_up", ["use_diamond": false, "items": [["id": id, "count": k]]]) != nil {
+                                DiagLog.shared.log("hospital speedup send id=\(id) x\(k) rem=\(remaining)")
+                            }
                             sent = true
                             break
                         }
@@ -1082,7 +920,9 @@ final class GameProxy {
                                 let need = max(1, (remaining + dur - 1) / dur)
                                 let k = min(avail, need)
                                 lastHealSpeedAt = now
-                                _ = sendRequest("req_hospital_speed_up", ["use_diamond": false, "items": [["id": id, "count": k]]])
+                                if sendRequest("req_hospital_speed_up", ["use_diamond": false, "items": [["id": id, "count": k]]]) != nil {
+                                    DiagLog.shared.log("hospital speedup send id=\(id) x\(k) rem=\(remaining)")
+                                }
                                 sent = true
                                 break
                             }
@@ -1090,7 +930,9 @@ final class GameProxy {
                     }
                     if !sent && c.useDiamond {
                         lastHealSpeedAt = now
-                        _ = sendRequest("req_hospital_speed_up", ["use_diamond": true, "items": []])
+                        if sendRequest("req_hospital_speed_up", ["use_diamond": true, "items": []]) != nil {
+                            DiagLog.shared.log("hospital speedup send diamond rem=\(remaining)")
+                        }
                     }
                 }
             }
