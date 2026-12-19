@@ -80,6 +80,14 @@ final class GameProxy {
     private var lastMoveCmd = 0
     private var pendingMoveCity: ToolConfig? = nil
     private var pendingMoveAt: Double = 0
+    private var capitalPoint: (Int64, Int64)? = nil
+    private var flagPoints: [String: (Int64, Int64)] = [:]
+    private var marchEndpoint: [Int64: (Int64, Int64)] = [:]
+    private var swapNoHead = false
+    private var swapDefenseAt: Double = 0
+    private var swapWatchAt: Double = 0
+    private var swapLastSpeed: [Int64: Double] = [:]
+    private var swapTargetMissLogged: Double = 0
     private var recentNames: [Int: String] = [:]
     private var recentAt: [Int: Double] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
@@ -350,6 +358,90 @@ final class GameProxy {
         }
     }
 
+    private func parseMapObj(_ d: [String: Any]) {
+        guard let pt = d["point"] as? [String: Any] else { return }
+        let px = SprotoCodec.toInt(pt["x"] ?? Int64(0))
+        let py = SprotoCodec.toInt(pt["y"] ?? Int64(0))
+        if px <= 0 || py <= 0 { return }
+        if d["map_capital"] != nil { capitalPoint = (px, py) }
+        if let fl = d["map_alliance_flag"] as? [String: Any] {
+            let ab = (fl["abbr"] as? String) ?? ""
+            if !ab.isEmpty { flagPoints[ab] = (px, py) }
+        }
+    }
+
+    private func swapHeadSet(_ c: ToolConfig) -> Set<Int64> {
+        var out = Set<Int64>()
+        for tok in c.swapHeads.split(whereSeparator: { ",，;； \n\t".contains($0) }) {
+            if let v = Int64(String(tok)) { out.insert(v) }
+        }
+        return out
+    }
+
+    private func swapTargetPoint(_ c: ToolConfig) -> (Int64, Int64)? {
+        if c.swapTargetType == 0 {
+            if c.swapX > 0 && c.swapY > 0 { return (Int64(c.swapX), Int64(c.swapY)) }
+            return nil
+        } else if c.swapTargetType == 1 {
+            return capitalPoint
+        } else if c.swapTargetType == 2 {
+            let ab = c.swapFlagAbbr.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !ab.isEmpty, let pt = flagPoints[ab] { return pt }
+            return nil
+        }
+        return nil
+    }
+
+    private func handleFortDefenses(_ m: [String: Any]) {
+        let now = Date().timeIntervalSince1970
+        var owners = Set<Int64>()
+        if let arr = m["marches"] as? [Any] {
+            for x in arr {
+                if let d = x as? [String: Any] {
+                    let o = SprotoCodec.toInt(d["owner"] ?? Int64(0))
+                    if o > 0 { owners.insert(o) }
+                }
+            }
+        }
+        let cap = SprotoCodec.toInt(m["captain"] ?? Int64(0))
+        if cap > 0 { owners.insert(cap) }
+        let heads = swapHeadSet(GLOBAL_CONFIG)
+        let found = !owners.isDisjoint(with: heads)
+        swapNoHead = !found
+        swapDefenseAt = now
+        DiagLog.shared.log("swap defense owners=\(owners.map { String($0) }.joined(separator: ",")) headsFound=\(found)")
+    }
+
+    private func swapTick(now: Double, _ c: ToolConfig) {
+        guard let tp = swapTargetPoint(c) else {
+            if now - swapTargetMissLogged >= 10 {
+                swapTargetMissLogged = now
+                DiagLog.shared.log("swap target not resolved type=\(c.swapTargetType) x=\(c.swapX) y=\(c.swapY) abbr=\(c.swapFlagAbbr) capitalKnown=\(capitalPoint != nil) flags=\(flagPoints.count)")
+            }
+            return
+        }
+        if now - swapWatchAt >= 1.2 {
+            swapWatchAt = now
+            let pt: [String: Any] = ["x": tp.0, "y": tp.1]
+            if sendRequest("watch_world_fort_defenses", ["point": pt]) != nil {
+                DiagLog.shared.log("swap watch point=\(tp.0),\(tp.1)")
+            }
+        }
+        if swapDefenseAt > 0, now - swapDefenseAt <= 6, swapNoHead {
+            for (mid, end) in marchEnd {
+                if end <= Int64(now) { continue }
+                if (marchOwner[mid] ?? 0) != selfUid { continue }
+                guard let ep = marchEndpoint[mid], ep.0 == tp.0, ep.1 == tp.1 else { continue }
+                let gap = max(0.05, Double(c.marchSpeedIntervalMs) / 1000.0, marchServerGap)
+                if let ls = swapLastSpeed[mid], now - ls < gap { continue }
+                if sendRequest("req_world_march_speedup", ["id": mid, "itemid": Int64(301901), "owner": selfUid]) != nil {
+                    swapLastSpeed[mid] = now
+                    DiagLog.shared.log("swap speed 301901 id=\(mid)")
+                }
+            }
+        }
+    }
+
     private func mergeWounds(_ obj: Any?) {
         guard let arr = obj as? [Any] else { return }
         for x in arr {
@@ -515,6 +607,16 @@ final class GameProxy {
                 marchOwner.removeValue(forKey: id)
                 marchSped.remove(id)
             }
+        case "notify_world_mapobjs":
+            if let arr = m["datalist"] as? [Any] {
+                for x in arr { if let d = x as? [String: Any] { parseMapObj(d) } }
+            }
+        case "notify_world_mapobj_add":
+            if let d = m["obj"] as? [String: Any] { parseMapObj(d) }
+        case "notify_world_mapobj_update":
+            if let d = m["change"] as? [String: Any] { parseMapObj(d) }
+        case "notify_world_fort_defenses":
+            handleFortDefenses(m)
         default:
             break
         }
@@ -532,6 +634,11 @@ final class GameProxy {
         }
         if let e = d["endtime"] {
             marchEnd[id] = SprotoCodec.toInt(e)
+        }
+        if let ep = d["endpoint"] as? [String: Any] {
+            let ex = SprotoCodec.toInt(ep["x"] ?? Int64(0))
+            let ey = SprotoCodec.toInt(ep["y"] ?? Int64(0))
+            if ex > 0 || ey > 0 { marchEndpoint[id] = (ex, ey) }
         }
         DiagLog.shared.log("march track id=\(id) owner=\(marchOwner[id] ?? 0) end=\(marchEnd[id] ?? 0) self=\(selfUid)")
     }
@@ -921,6 +1028,9 @@ final class GameProxy {
                 df.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
                 DiagLog.shared.log("movecity scheduled at \(df.string(from: Date(timeIntervalSince1970: pendingMoveAt))) (in \(Int(pendingMoveAt - now))s) mode=\(c.moveCityMode) kid=\(c.moveCityKid) x=\(c.moveCityX) y=\(c.moveCityY)")
             }
+        }
+        if c.swapEnabled {
+            swapTick(now: now, c)
         }
         if c.moveCityEnabled, let pc = pendingMoveCity, now >= pendingMoveAt {
             if performMoveCity(pc) {

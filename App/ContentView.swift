@@ -25,6 +25,12 @@ struct ContentView: View {
     @AppStorage("moveCityCmd") private var moveCityCmd = 0
     @AppStorage("moveCityAt") private var moveCityAt = 0.0
     @AppStorage("moveCityEnabled") private var moveCityEnabled = true
+    @AppStorage("swapEnabled") private var swapEnabled = false
+    @AppStorage("swapHeads") private var swapHeads = ""
+    @AppStorage("swapTargetType") private var swapTargetType = 0
+    @AppStorage("swapX") private var swapX = 0
+    @AppStorage("swapY") private var swapY = 0
+    @AppStorage("swapFlagAbbr") private var swapFlagAbbr = ""
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -41,6 +47,8 @@ struct ContentView: View {
     @State private var moveKidText = ""
     @State private var moveXText = ""
     @State private var moveYText = ""
+    @State private var swapXText = ""
+    @State private var swapYText = ""
     @State private var moveAlert = ""
     @State private var showMoveAlert = false
     @State private var moveDate = Date().addingTimeInterval(60)
@@ -113,6 +121,24 @@ struct ContentView: View {
         .onChange(of: moveCityEnabled) { _ in
             TunnelManager.shared.pushConfig()
         }
+        .onChange(of: swapEnabled) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: swapHeads) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: swapTargetType) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: swapX) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: swapY) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: swapFlagAbbr) { _ in
+            TunnelManager.shared.pushConfig()
+        }
         .onAppear {
             KeyboardDismisser.shared.install()
             if let saved = TokenStore.load() { loginSaved = "已保存 account=\(saved["account"] ?? "")" }
@@ -130,6 +156,8 @@ struct ContentView: View {
             moveKidText = "\(moveCityKid)"
             moveXText = "\(moveCityX)"
             moveYText = "\(moveCityY)"
+            swapXText = "\(swapX)"
+            swapYText = "\(swapY)"
             refreshStatus()
         }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
@@ -761,6 +789,30 @@ struct ContentView: View {
                     Button("好", role: .cancel) { }
                 } message: { Text(moveAlert) }
                 Text("点确认时间后按所选时间到点发送；期间保持 VPN 开启、游戏在线。")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                Toggle("抢换防", isOn: $swapEnabled)
+                TextField("车头 UID（逗号/空格分隔）", text: $swapHeads)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.numbersAndPunctuation)
+                Picker("目标", selection: $swapTargetType) {
+                    Text("坐标 X/Y").tag(0)
+                    Text("王城").tag(1)
+                    Text("联盟旗帜").tag(2)
+                }
+                if swapTargetType == 0 {
+                    HStack { Text("目标 X"); Spacer(); TextField("", text: $swapXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: swapXText) { v in if let n = Int(v) { swapX = n } } }
+                    HStack { Text("目标 Y"); Spacer(); TextField("", text: $swapYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: swapYText) { v in if let n = Int(v) { swapY = n } } }
+                }
+                if swapTargetType == 2 {
+                    HStack { Text("联盟简称"); Spacer(); TextField("", text: $swapFlagAbbr).autocorrectionDisabled().textInputAutocapitalization(.never).multilineTextAlignment(.trailing) }
+                }
+                Text("查看驻防里有没有车头（按上面 UID 名单），没有就给前往该目标的自己行军加速；日志看 swap watch/defense/speed。")
                     .font(.caption2)
                     .foregroundColor(.secondary)
                     .listRowSeparator(.hidden)
