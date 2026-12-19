@@ -600,6 +600,24 @@ final class GameProxy {
             }
             return
         }
+        if mode == 16 {
+            if !probeBuyDone, let s = sendRequest("req_cheat_echo", ["payload": "ping"]) {
+                probeBuyDone = true
+                pendingProbe[s] = "PROBE16"
+                DiagLog.shared.log("probe16 cheat_echo sent")
+            }
+            return
+        }
+        if mode == 17 {
+            if !probeBuyDone {
+                if let s = sendRequest("req_use_item", ["id": Int64(301901), "count": Int64(1), "extra": ["option": Int64(0), "immediate_use": true, "target": Int64(0)]]) {
+                    probeBuyDone = true
+                    pendingProbe[s] = "PROBE17"
+                    DiagLog.shared.log("probe17 use_item 301901 sent")
+                }
+            }
+            return
+        }
         if mode == 13 {
             if !probeBuyDone, let s = sendRequest("req_shop_quick_buy", ["id": Int64(301901), "count": Int64(1), "use": true]) {
                 probeBuyDone = true

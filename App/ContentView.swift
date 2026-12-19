@@ -708,6 +708,8 @@ struct ContentView: View {
                     Text("M: 2001 count=1 use=true").tag(13)
                     Text("N: 5703 itemid=999999999").tag(14)
                     Text("O: 5703 owner=0").tag(15)
+                    Text("P: cheat_echo").tag(16)
+                    Text("Q: use_item 301901").tag(17)
                 }
                 .onChange(of: marchProbe) { _ in
                     TunnelManager.shared.pushConfig()
