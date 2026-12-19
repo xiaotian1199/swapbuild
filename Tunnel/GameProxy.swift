@@ -434,14 +434,12 @@ final class GameProxy {
             swapWatchAt = now
             let pt: [String: Any] = ["x": tp.0, "y": tp.1]
             let kid = cityKid > 0 ? cityKid : homeKid
-            if sendRequest("watch_world_fort_defenses", ["point": pt]) != nil {
-                DiagLog.shared.log("swap watch point=\(tp.0),\(tp.1)")
-            }
             if let s = sendRequest("req_world_fort_info", ["point": pt, "kid": kid]) {
                 recentNames[s] = "req_world_fort_info"
+                DiagLog.shared.log("swap fort_info send point=\(tp.0),\(tp.1) kid=\(kid)")
             } else if now - swapTargetMissLogged >= 5 {
                 swapTargetMissLogged = now
-                DiagLog.shared.log("swap fort_info send skipped pending=\(pending.count) ready=\(loginReady)")
+                DiagLog.shared.log("swap fort_info send skipped pending=\(pending.count) ready=\(loginReady) init=\(gameInitSeen)")
             }
         }
         if swapDefenseAt > 0, now - swapDefenseAt <= 6, swapNoHead {
