@@ -75,6 +75,9 @@ final class GameProxy {
     private var marchNextAllowedAt: [Int64: Double] = [:]
     private var marchAttemptAt: [Int64: Double] = [:]
     private var marchServerGap: Double = 0.18
+    private var pendingProbe: [Int: String] = [:]
+    private var probeDoneFor: Set<Int64> = []
+    private var probeBuyDone = false
     private var marchLastSpeed: [Int64: Double] = [:]
     private var marchFreqStreak: [Int64: Int] = [:]
     private var marchNoUidLogged = false
@@ -504,6 +507,12 @@ final class GameProxy {
             return
         }
         if !GLOBAL_CONFIG.marchSpeedEnabled { return }
+        if GLOBAL_CONFIG.marchProbe != 0 {
+            runProbes()
+            return
+        }
+        probeDoneFor.removeAll()
+        probeBuyDone = false
         let gap = max(0.0, Double(GLOBAL_CONFIG.marchSpeedIntervalMs) / 1000.0)
         for (id, end) in marchEnd {
             if end <= nowSec {
@@ -549,9 +558,56 @@ final class GameProxy {
         }
     }
 
+    private func runProbes() {
+        let mode = GLOBAL_CONFIG.marchProbe
+        let now = Date().timeIntervalSince1970
+        if mode == 3 || mode == 4 {
+            if !probeBuyDone {
+                probeBuyDone = true
+                let cnt: Int64 = (mode == 3) ? 0 : -1
+                if let s = sendRequest("req_shop_quick_buy", ["id": Int64(301901), "count": cnt, "use": false]) {
+                    pendingProbe[s] = "PROBE\(mode)"
+                    DiagLog.shared.log("probe\(mode) buy sent id=301901 count=\(cnt)")
+                } else {
+                    probeBuyDone = false
+                }
+            }
+            return
+        }
+        for (id, end) in marchEnd {
+            if end <= Int64(now) { continue }
+            if (marchOwner[id] ?? 0) != selfUid { continue }
+            if probeDoneFor.contains(id) { continue }
+            if mode == 1 {
+                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(0), "owner": selfUid]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s] = "PROBE1"
+                    DiagLog.shared.log("probe1 itemid=0 sent march=\(id)")
+                }
+            } else if mode == 2 {
+                if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s1] = "PROBE2a"
+                    nextSession = s1
+                    lastInjectAt = 0
+                    if let s2 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]), s2 == s1 {
+                        pending[s1] = "req_world_march_speedup"
+                        pendingProbe[s1] = "PROBE2"
+                        DiagLog.shared.log("probe2 duplicate same session=\(s1) march=\(id)")
+                    } else {
+                        nextSession = s1 + 1
+                    }
+                }
+            }
+        }
+    }
+
     private func onResponse(_ name: String, _ m: [String: Any], _ session: Int) {
         let code = SprotoCodec.toInt(m["code"] ?? Int64(-1))
         DiagLog.shared.log("resp \(name) code=\(code) \(prefix("\(m)", 140))")
+        if let pn = pendingProbe.removeValue(forKey: session) {
+            DiagLog.shared.log("\(pn) resp code=\(code) \(prefix("\(m)", 120))")
+        }
         switch name {
         case "req_hospital_heal_soldier":
             if code == 0 { healHelpAsked = false }
@@ -640,6 +696,10 @@ final class GameProxy {
                 }
             }
         case "req_shop_quick_buy":
+            guard pendingBuyMarch[session] != nil else {
+                DiagLog.shared.log("buy probe resp code=\(code) (no state change)")
+                break
+            }
             buyInFlight = false
             let nowB = Date().timeIntervalSince1970
             let bmid = pendingBuyMarch.removeValue(forKey: session) ?? 0

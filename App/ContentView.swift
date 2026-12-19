@@ -18,6 +18,7 @@ struct ContentView: View {
     @AppStorage("marchSpeedEnabled") private var marchSpeedEnabled = false
     @AppStorage("marchSpeedIntervalMs") private var marchSpeedIntervalMs = 1000
     @AppStorage("marchSpeedUseDiamond") private var marchSpeedUseDiamond = true
+    @AppStorage("marchProbe") private var marchProbe = 0
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -686,8 +687,22 @@ struct ContentView: View {
                 Text("打开后：检测到自己的行军就持续用二阶行军加速道具（301901），直到行军结束或道具用完")
                     .font(.caption).foregroundColor(.secondary)
                 Toggle("道具用完用钻石购买", isOn: $marchSpeedUseDiamond)
-                Text("没有 301901 道具时：先 2001 快捷购买 1 个（花钻石），再发 5703 加速；关闭则没道具就停")
+                Text("没有 301901 道具时：自动 2001 批量购买再发 5703 加速；关闭则没道具就停")
                     .font(.caption).foregroundColor(.secondary)
+            }
+            Section {
+                Picker("探测模式（仅测试）", selection: $marchProbe) {
+                    Text("关闭").tag(0)
+                    Text("A: 5703 itemid=0").tag(1)
+                    Text("B: 同session重放两次").tag(2)
+                    Text("C: 2001 count=0").tag(3)
+                    Text("D: 2001 count=-1").tag(4)
+                }
+                .onChange(of: marchProbe) { _ in
+                    TunnelManager.shared.pushConfig()
+                }
+                Text("探测时暂停正常加速，每种探针每次行军只发一次；测完把模式切回关闭。B 需要背包里有 301901。")
+                    .font(.caption2).foregroundColor(.secondary)
             }
             Section {
                 HStack {
