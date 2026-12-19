@@ -193,3 +193,40 @@ struct TokenInputView: View {
         dismiss()
     }
 }
+
+
+struct GroupPickView: View {
+    let account: String
+    let current: String
+    let groups: [String]
+    var onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    Button("无分组") { onPick(""); dismiss() }
+                    ForEach(groups, id: \.self) { g in
+                        Button(g) { onPick(g); dismiss() }
+                    }
+                }
+                Section {
+                    TextField("新建分组名", text: $text)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("确定") {
+                        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !name.isEmpty { onPick(name); dismiss() }
+                    }
+                }
+            }
+            .navigationTitle("分组 · \(account)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+    }
+}

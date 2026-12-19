@@ -7,6 +7,7 @@ enum TokenStore {
         var sdkToken: String
         var remark: String = ""
         var social: String? = nil
+        var group: String? = nil
     }
 
     private static let service = "com.xiaotian.heal.login"

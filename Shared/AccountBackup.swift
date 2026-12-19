@@ -85,7 +85,7 @@ enum AccountBackup {
                 "fpid": a.account,
                 "alias": a.remark,
                 "remark": a.remark,
-                "group": "",
+                "group": a.group ?? "",
                 "pinned": false,
                 "server": "",
                 "level": "",
@@ -134,8 +134,9 @@ enum AccountBackup {
             if account.isEmpty { account = extractString(prefs, key: "CONTEXT_UTILS_RECENTLY_USERID") ?? "" }
             let remark = ((o["remark"] as? String) ?? "").isEmpty ? ((o["alias"] as? String) ?? "") : ((o["remark"] as? String) ?? "")
             let social = (o["social"] as? String) ?? ""
+            let grp = ((o["group"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !account.isEmpty && !token.isEmpty {
-                out.append(TokenStore.Account(account: account, sdkToken: token, remark: remark, social: social.isEmpty ? nil : social))
+                out.append(TokenStore.Account(account: account, sdkToken: token, remark: remark, social: social.isEmpty ? nil : social, group: grp.isEmpty ? nil : grp))
             }
         }
         return out

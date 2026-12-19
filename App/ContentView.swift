@@ -41,6 +41,10 @@ struct ContentView: View {
     @State private var pendingImportText = ""
     @State private var showImportPassword = false
     @State private var backupMsg = ""
+    @State private var groupFilter = "全部"
+    @State private var showGroupEdit = false
+    @State private var groupTarget = ""
+    @State private var groupEditValue = ""
 
     private let numberFormatter: NumberFormatter = {
         let f = NumberFormatter()
@@ -188,6 +192,72 @@ struct ContentView: View {
         loginSaved = "已添加并启用账号 \(acct)，重开游戏后生效"
     }
 
+    private var groupNames: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for a in accounts {
+            if let g = a.group, !g.isEmpty, !seen.contains(g) {
+                seen.insert(g)
+                out.append(g)
+            }
+        }
+        return out.sorted()
+    }
+
+    private var effectiveGroupFilter: String {
+        if groupFilter == "全部" || groupFilter == "未分组" { return groupFilter }
+        return groupNames.contains(groupFilter) ? groupFilter : "全部"
+    }
+
+    private var filteredAccounts: [TokenStore.Account] {
+        let f = effectiveGroupFilter
+        if f == "全部" { return accounts }
+        if f == "未分组" { return accounts.filter { ($0.group ?? "").isEmpty } }
+        return accounts.filter { ($0.group ?? "") == f }
+    }
+
+    private var groupedRows: [(String?, TokenStore.Account)] {
+        let list = filteredAccounts
+        if effectiveGroupFilter != "全部" {
+            return list.sorted { $0.account < $1.account }.map { (nil, $0) }
+        }
+        let sorted = list.sorted { a, b in
+            let ga = a.group ?? "", gb = b.group ?? ""
+            if ga == gb { return a.account < b.account }
+            return ga < gb
+        }
+        var out: [(String?, TokenStore.Account)] = []
+        var last: String? = nil
+        for a in sorted {
+            let title = (a.group ?? "").isEmpty ? "未分组" : (a.group ?? "")
+            if last != title { out.append((title, a)); last = title } else { out.append((nil, a)) }
+        }
+        return out
+    }
+
+    private func filterChip(_ name: String) -> some View {
+        Button { groupFilter = name } label: {
+            Text(name)
+                .font(.caption2)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(groupFilter == name ? Color.blue.opacity(0.6) : Color.white.opacity(0.12))
+                .foregroundColor(.white)
+                .cornerRadius(12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func applyGroup(_ name: String) {
+        let g = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var list = TokenStore.accounts()
+        if let idx = list.firstIndex(where: { $0.account == groupTarget }) {
+            list[idx].group = g.isEmpty ? nil : g
+            TokenStore.saveAccounts(list)
+            accounts = list
+        }
+    }
+
     private func socialLabel(_ s: String) -> String {
         let v = s.lowercased()
         if v.contains("wx") || v.contains("wechat") || v.contains("weixin") { return "微信" }
@@ -284,6 +354,7 @@ struct ContentView: View {
                     if let idx = list.firstIndex(where: { $0.account == im.account }) {
                         list[idx].sdkToken = im.sdkToken
                         if let sc = im.social, !sc.isEmpty { list[idx].social = sc }
+                        if (list[idx].group ?? "").isEmpty, let g = im.group, !g.isEmpty { list[idx].group = g }
                         if list[idx].remark.isEmpty { list[idx].remark = im.remark }
                     } else {
                         list.append(im)
@@ -584,6 +655,18 @@ struct ContentView: View {
                     Text("显示Token").font(.caption2).foregroundColor(.secondary)
                     Toggle("", isOn: $showTokens).labelsHidden()
                 }
+                .sheet(isPresented: $showGroupEdit) {
+                    GroupPickView(account: groupTarget, current: groupEditValue, groups: groupNames) { g in applyGroup(g) }
+                }
+                if !groupNames.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            filterChip("全部")
+                            ForEach(groupNames, id: \.self) { g in filterChip(g) }
+                            filterChip("未分组")
+                        }
+                    }
+                }
                 if accounts.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "person.badge.plus").font(.system(size: 32)).foregroundColor(.secondary)
@@ -593,45 +676,55 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                 }
-                ForEach(accounts, id: \.account) { a in
-                    HStack(spacing: 10) {
-                        Image(systemName: a.account == activeAccount ? "checkmark.circle.fill" : "person.circle")
-                            .font(.system(size: 26))
-                            .foregroundColor(a.account == activeAccount ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(a.remark.isEmpty ? "账号 \(a.account)" : a.remark)
-                                    .font(.system(size: 15, weight: .semibold))
-                                if a.account == activeAccount {
-                                    Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
-                                        .background(Color.green.opacity(0.28)).cornerRadius(4)
-                                }
-                                if let sc = a.social, !sc.isEmpty {
-                                    Text(socialLabel(sc)).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(Color.blue.opacity(0.22)).cornerRadius(4)
-                                }
-                            }
-                            if !a.remark.isEmpty {
-                                Text(a.account).font(.caption2).foregroundColor(.secondary)
-                            }
-                            Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
-                                .font(.system(size: 10, design: .monospaced))
+                ForEach(groupedRows, id: \.1.account) { item in
+                    let a = item.1
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let h = item.0 {
+                            Text(h)
+                                .font(.caption2)
                                 .foregroundColor(.secondary)
-                                .lineLimit(1).truncationMode(.middle)
+                                .padding(.top, 4)
                         }
-                        Spacer(minLength: 4)
-                        Button("使用") { switchAccount(a) }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled(a.account == activeAccount)
-                        Menu {
-                            Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }
-                            Button("删除", role: .destructive) { deleteAccount(a) }
-                        } label: {
-                            Image(systemName: "ellipsis.circle").font(.system(size: 20))
+                        HStack(spacing: 10) {
+                            Image(systemName: a.account == activeAccount ? "checkmark.circle.fill" : "person.circle")
+                                .font(.system(size: 26))
+                                .foregroundColor(a.account == activeAccount ? .green : .secondary)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(a.remark.isEmpty ? "账号 \(a.account)" : a.remark)
+                                        .font(.system(size: 15, weight: .semibold))
+                                    if a.account == activeAccount {
+                                        Text("使用中").font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(Color.green.opacity(0.28)).cornerRadius(4)
+                                    }
+                                    if let sc = a.social, !sc.isEmpty {
+                                        Text(socialLabel(sc)).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(Color.blue.opacity(0.22)).cornerRadius(4)
+                                    }
+                                }
+                                if !a.remark.isEmpty {
+                                    Text(a.account).font(.caption2).foregroundColor(.secondary)
+                                }
+                                Text(showTokens ? a.sdkToken : maskToken(a.sdkToken))
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
+                            Spacer(minLength: 4)
+                            Button("使用") { switchAccount(a) }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .disabled(a.account == activeAccount)
+                            Menu {
+                                Button("备注") { remarkTarget = a.account; remarkText = a.remark; showRemarkAlert = true }
+                                Button("分组") { groupTarget = a.account; groupEditValue = a.group ?? ""; showGroupEdit = true }
+                                Button("删除", role: .destructive) { deleteAccount(a) }
+                            } label: {
+                                Image(systemName: "ellipsis.circle").font(.system(size: 20))
+                            }
                         }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
                 }
                 if !loginSaved.isEmpty {
                     HStack(alignment: .top, spacing: 6) {
