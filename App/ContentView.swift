@@ -42,6 +42,7 @@ struct ContentView: View {
     @State private var showImportPassword = false
     @State private var backupMsg = ""
     @State private var groupFilter = "全部"
+    @State private var accountQuery = ""
     @State private var showGroupEdit = false
     @State private var groupTarget = ""
     @State private var groupEditValue = ""
@@ -211,9 +212,18 @@ struct ContentView: View {
 
     private var filteredAccounts: [TokenStore.Account] {
         let f = effectiveGroupFilter
-        if f == "全部" { return accounts }
-        if f == "未分组" { return accounts.filter { ($0.group ?? "").isEmpty } }
-        return accounts.filter { ($0.group ?? "") == f }
+        var list = accounts
+        if f == "未分组" { list = list.filter { ($0.group ?? "").isEmpty } }
+        else if f != "全部" { list = list.filter { ($0.group ?? "") == f } }
+        let q = accountQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !q.isEmpty {
+            list = list.filter {
+                $0.account.lowercased().contains(q)
+                    || $0.remark.lowercased().contains(q)
+                    || ($0.group ?? "").lowercased().contains(q)
+            }
+        }
+        return list
     }
 
     private var groupedRows: [(String?, TokenStore.Account)] {
@@ -658,6 +668,19 @@ struct ContentView: View {
                 .sheet(isPresented: $showGroupEdit) {
                     GroupPickView(account: groupTarget, current: groupEditValue, groups: groupNames) { g in applyGroup(g) }
                 }
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.caption).foregroundColor(.secondary)
+                    TextField("搜索账号或备注", text: $accountQuery)
+                        .font(.system(size: 13))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    if !accountQuery.isEmpty {
+                        Button { accountQuery = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 if !groupNames.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -675,6 +698,13 @@ struct ContentView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
+                }
+                if !accounts.isEmpty && filteredAccounts.isEmpty {
+                    Text("没有匹配的账号")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
                 }
                 ForEach(groupedRows, id: \.1.account) { item in
                     let a = item.1
