@@ -710,6 +710,7 @@ struct ContentView: View {
                     Text("O: 5703 owner=0").tag(15)
                     Text("P: cheat_echo").tag(16)
                     Text("Q: use_item 301901").tag(17)
+                    Text("R: 场景加速协议探测").tag(18)
                 }
                 .onChange(of: marchProbe) { _ in
                     TunnelManager.shared.pushConfig()

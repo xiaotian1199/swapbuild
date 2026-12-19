@@ -684,6 +684,23 @@ final class GameProxy {
                     pendingProbe[s] = "PROBE15"
                     DiagLog.shared.log("probe15 owner=0 itemid=301901 sent march=\(id)")
                 }
+            } else if mode == 18 {
+                probeDoneFor.insert(id)
+                let list: [(String, [String: Any])] = [
+                    ("req_arsenal_war_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]),
+                    ("req_arsenal_league_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]),
+                    ("req_frostfire_war_march_speedup", ["id": id, "itemid": Int64(301901)]),
+                    ("req_triangle_war_march_speedup", ["id": id, "itemid": Int64(301901)]),
+                    ("req_supremacy_war_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]),
+                    ("req_brawl_war_march_speedup", ["id": id, "itemid": Int64(301901)])
+                ]
+                for (pname, pfields) in list {
+                    lastInjectAt = 0
+                    if let s = sendRequest(pname, pfields) {
+                        pendingProbe[s] = "PROBE18_\(pname)"
+                        DiagLog.shared.log("probe18 \(pname) sent march=\(id)")
+                    }
+                }
             } else if mode == 10 {
                 if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
                     probeDoneFor.insert(id)
