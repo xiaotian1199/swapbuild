@@ -1,6 +1,6 @@
 ﻿import Foundation
 
-let TOOL_VERSION = "ios-0.131"
+let TOOL_VERSION = "ios-0.132"
 
 var GLOBAL_CONFIG = ToolConfig()
 
@@ -19,6 +19,11 @@ struct ToolConfig {
     var marchSpeedEnabled: Bool = false
     var marchSpeedIntervalMs: Int = 1000
     var marchSpeedUseDiamond: Bool = true
+    var moveCityMode: Int = 0
+    var moveCityKid: Int = 0
+    var moveCityX: Int = 0
+    var moveCityY: Int = 0
+    var moveCityCmd: Int = 0
 
     func toDictionary() -> [String: Any] {
         return [
@@ -35,7 +40,12 @@ struct ToolConfig {
             "switchEnabled": switchEnabled,
             "marchSpeedEnabled": marchSpeedEnabled,
             "marchSpeedIntervalMs": marchSpeedIntervalMs,
-            "marchSpeedUseDiamond": marchSpeedUseDiamond
+            "marchSpeedUseDiamond": marchSpeedUseDiamond,
+            "moveCityMode": moveCityMode,
+            "moveCityKid": moveCityKid,
+            "moveCityX": moveCityX,
+            "moveCityY": moveCityY,
+            "moveCityCmd": moveCityCmd
         ]
     }
 
@@ -55,6 +65,11 @@ struct ToolConfig {
         c.marchSpeedEnabled = d["marchSpeedEnabled"] as? Bool ?? false
         c.marchSpeedIntervalMs = d["marchSpeedIntervalMs"] as? Int ?? 1000
         c.marchSpeedUseDiamond = d["marchSpeedUseDiamond"] as? Bool ?? true
+        c.moveCityMode = d["moveCityMode"] as? Int ?? 0
+        c.moveCityKid = d["moveCityKid"] as? Int ?? 0
+        c.moveCityX = d["moveCityX"] as? Int ?? 0
+        c.moveCityY = d["moveCityY"] as? Int ?? 0
+        c.moveCityCmd = d["moveCityCmd"] as? Int ?? 0
         return c
     }
 
@@ -74,7 +89,12 @@ struct ToolConfig {
             switchEnabled: d.object(forKey: "switchEnabled") == nil ? true : d.bool(forKey: "switchEnabled"),
             marchSpeedEnabled: d.bool(forKey: "marchSpeedEnabled"),
             marchSpeedIntervalMs: d.object(forKey: "marchSpeedIntervalMs") == nil ? 1000 : d.integer(forKey: "marchSpeedIntervalMs"),
-            marchSpeedUseDiamond: d.object(forKey: "marchSpeedUseDiamond") == nil ? true : d.bool(forKey: "marchSpeedUseDiamond")
+            marchSpeedUseDiamond: d.object(forKey: "marchSpeedUseDiamond") == nil ? true : d.bool(forKey: "marchSpeedUseDiamond"),
+            moveCityMode: d.integer(forKey: "moveCityMode"),
+            moveCityKid: d.integer(forKey: "moveCityKid"),
+            moveCityX: d.integer(forKey: "moveCityX"),
+            moveCityY: d.integer(forKey: "moveCityY"),
+            moveCityCmd: d.integer(forKey: "moveCityCmd")
         )
     }
 }

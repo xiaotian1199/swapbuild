@@ -18,6 +18,11 @@ struct ContentView: View {
     @AppStorage("marchSpeedEnabled") private var marchSpeedEnabled = false
     @AppStorage("marchSpeedIntervalMs") private var marchSpeedIntervalMs = 1000
     @AppStorage("marchSpeedUseDiamond") private var marchSpeedUseDiamond = true
+    @AppStorage("moveCityMode") private var moveCityMode = 0
+    @AppStorage("moveCityKid") private var moveCityKid = 0
+    @AppStorage("moveCityX") private var moveCityX = 0
+    @AppStorage("moveCityY") private var moveCityY = 0
+    @AppStorage("moveCityCmd") private var moveCityCmd = 0
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -31,6 +36,9 @@ struct ContentView: View {
     @State private var trainBatchText = ""
     @State private var trainIntervalText = ""
     @State private var marchIntervalText = ""
+    @State private var moveKidText = ""
+    @State private var moveXText = ""
+    @State private var moveYText = ""
     @State private var accounts: [TokenStore.Account] = []
     @State private var activeAccount = ""
     @State private var showTokens = false
@@ -125,6 +133,9 @@ struct ContentView: View {
             trainBatchText = "\(trainBatch)"
             trainIntervalText = "\(trainInterval)"
             marchIntervalText = "\(marchSpeedIntervalMs)"
+            moveKidText = "\(moveCityKid)"
+            moveXText = "\(moveCityX)"
+            moveYText = "\(moveCityY)"
             refreshStatus()
         }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
@@ -688,6 +699,25 @@ struct ContentView: View {
                 Toggle("道具用完用钻石购买", isOn: $marchSpeedUseDiamond)
                 Text("没有 301901 道具时：自动 2001 批量购买再发 5703 加速；关闭则没道具就停")
                     .font(.caption).foregroundColor(.secondary)
+            }
+            Section {
+                Text("定点高迁（使用高级迁城道具，服务器扣除）").font(.footnote).foregroundColor(.secondary)
+                Picker("模式", selection: $moveCityMode) {
+                    Text("自动").tag(0)
+                    Text("当前王国").tag(1)
+                    Text("角色本国").tag(2)
+                    Text("跨服(虫洞)").tag(3)
+                }
+                HStack { Text("目标王国 kid"); Spacer(); TextField("", text: $moveKidText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveKidText) { v in if let n = Int(v) { moveCityKid = n } } }
+                HStack { Text("坐标 X"); Spacer(); TextField("", text: $moveXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveXText) { v in if let n = Int(v) { moveCityX = n } } }
+                HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
+                Button("立即高迁") {
+                    moveCityCmd += 1
+                    TunnelManager.shared.pushConfig()
+                }
+                .buttonStyle(.borderedProminent)
+                Text("需在游戏内进入世界地图、登录完成后点；结果看日志 movecity send/resp")
+                    .font(.caption2).foregroundColor(.secondary)
             }
         }
     }

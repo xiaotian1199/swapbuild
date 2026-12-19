@@ -75,6 +75,9 @@ final class GameProxy {
     private var marchNextAllowedAt: [Int64: Double] = [:]
     private var marchAttemptAt: [Int64: Double] = [:]
     private var marchServerGap: Double = 0.18
+    private var homeKid: Int64 = 0
+    private var cityKid: Int64 = 0
+    private var lastMoveCmd = 0
     private var recentNames: [Int: String] = [:]
     private var recentAt: [Int: Double] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
@@ -363,6 +366,18 @@ final class GameProxy {
 
     private func onNotify(_ name: String, _ m: [String: Any]) {
         let now = Date().timeIntervalSince1970
+        if name == "notify_base_info", let k = m["kid"] {
+            let v = SprotoCodec.toInt(k)
+            if v > 0 { homeKid = v }
+        }
+        if name.hasPrefix("notify_world_"), let k = m["kid"] {
+            let v = SprotoCodec.toInt(k)
+            if v > 0 { cityKid = v }
+        }
+        if name == "notify_world_player_jump_info", let jk = m["jump_kid"] {
+            let v = SprotoCodec.toInt(jk)
+            if v > 0 { cityKid = v }
+        }
         switch name {
         case "notify_barrack_init", "notify_hospital_init", "notify_soldier_init", "notify_backpack_init":
             if !loginReady {
@@ -575,6 +590,38 @@ final class GameProxy {
         }
     }
 
+    private func performMoveCity(_ c: ToolConfig) -> Bool {
+        let x = Int64(c.moveCityX), y = Int64(c.moveCityY)
+        let kid = Int64(c.moveCityKid)
+        if x <= 0 || y <= 0 {
+            DiagLog.shared.log("movecity skip: invalid point \(x),\(y)")
+            return true
+        }
+        var mode = c.moveCityMode
+        if mode == 0 {
+            if cityKid > 0 && kid == cityKid { mode = 1 }
+            else if homeKid > 0 && kid == homeKid { mode = 2 }
+            else if kid <= 0 { mode = 1 }
+            else { mode = 3 }
+        }
+        let pt: [String: Any] = ["x": x, "y": y]
+        if mode == 1 {
+            guard sendRequest("req_world_move_city", ["point": pt]) != nil else { return false }
+            DiagLog.shared.log("movecity send req_world_move_city point=\(x),\(y) cityKid=\(cityKid) homeKid=\(homeKid)")
+        } else if mode == 2 {
+            guard sendRequest("req_world_gohome_to_point", ["point": pt]) != nil else { return false }
+            DiagLog.shared.log("movecity send req_world_gohome_to_point point=\(x),\(y) homeKid=\(homeKid)")
+        } else {
+            if kid <= 0 {
+                DiagLog.shared.log("movecity skip: cross mode without kid")
+                return true
+            }
+            guard sendRequest("req_world_wormhole_jumping_to_point", ["kid": kid, "point": pt]) != nil else { return false }
+            DiagLog.shared.log("movecity send req_world_wormhole_jumping_to_point kid=\(kid) point=\(x),\(y)")
+        }
+        return true
+    }
+
     private func onResponse(_ name: String, _ m: [String: Any], _ session: Int) {
         let code = SprotoCodec.toInt(m["code"] ?? Int64(-1))
         DiagLog.shared.log("resp \(name) code=\(code) \(prefix("\(m)", 140))")
@@ -632,6 +679,8 @@ final class GameProxy {
         case "req_queue_ask_for_help":
             if code == 0 || code == 75 { healHelpAsked = true }
             else { lastAskHelpAt = Date().timeIntervalSince1970 }
+        case "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point":
+            DiagLog.shared.log("movecity resp \(name) code=\(code) \(prefix("\(m)", 140))")
         case "req_world_march_speedup":
             if let mid = pendingMarch.removeValue(forKey: session) {
                 let nowT = Date().timeIntervalSince1970
@@ -742,7 +791,7 @@ final class GameProxy {
         let body = SprotoCodec.encode(reqTy, fields)
         var method = cryptMethod
         if method == 0 {
-            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy"]
+            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy", "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point"]
             method = needCrypt.contains(name) ? 1 : 0
         }
         var plain = body
@@ -853,6 +902,9 @@ final class GameProxy {
         }
         let nowSec = Int64(now)
         let c = GLOBAL_CONFIG
+        if c.moveCityCmd != lastMoveCmd, loginReady, gameInitSeen, !xorKey.isEmpty {
+            if performMoveCity(c) { lastMoveCmd = c.moveCityCmd }
+        }
         if c.healEnabled {
             let pendingHeal = pending.values.contains("req_hospital_heal_soldier")
             if !pendingHeal, healQid > 0, !healHelpAsked, now - lastAskHelpAt >= 0.1 {
