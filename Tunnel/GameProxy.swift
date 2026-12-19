@@ -78,6 +78,8 @@ final class GameProxy {
     private var pendingProbe: [Int: String] = [:]
     private var probeDoneFor: Set<Int64> = []
     private var probeBuyDone = false
+    private var recentNames: [Int: String] = [:]
+    private var recentAt: [Int: Double] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
     private var marchFreqStreak: [Int64: Int] = [:]
     private var marchNoUidLogged = false
@@ -245,7 +247,12 @@ final class GameProxy {
                 onResponse(pname, rm, session)
                 if pname != "req_barrack_speed_up" { tick() }
             } else if session >= 1000000000 {
-                DiagLog.shared.log("resp unmatched s=\(session) type=\(type) len=\(plain.count)")
+                var extra = ""
+                if let nm = recentNames[session], let rp = c2s.protoByName(nm), let rt = rp.response {
+                    let rm = plain.isEmpty ? [String: Any]() : SprotoCodec.decode(rt, plain, 0)
+                    extra = " \(nm) \(prefix("\(rm)", 140))"
+                }
+                DiagLog.shared.log("resp unmatched s=\(session) type=\(type) len=\(plain.count)\(extra)")
             } else if let nm = clientSessions.removeValue(forKey: session) {
                 if nm.contains("hospital") || nm.contains("barrack") || nm.contains("queue") || nm == "loginauth" || nm == "req_world_march",
                    let rp = c2s.protoByName(nm), let rt = rp.response {
@@ -419,7 +426,7 @@ final class GameProxy {
                 }
             }
             invKnown = true
-            DiagLog.shared.log("backpack init items=\(inventory.count) 200301=\(inventory[200301] ?? -1)")
+            DiagLog.shared.log("backpack init items=\(inventory.count) 200301=\(inventory[200301] ?? -1) 301901=\(inventory[301901] ?? 0)")
         case "notify_backpack_update":
             let typ = (m["type"] as? String) ?? ""
             if let arr = m["data"] as? [Any] {
@@ -431,6 +438,9 @@ final class GameProxy {
                             let cur = inventory[id] ?? 0
                             if typ == "del" { inventory[id] = max(0, cur - c) }
                             else if typ == "add" { inventory[id] = cur + c }
+                            if id == 301901 {
+                                DiagLog.shared.log("item301901 update typ=\(typ) delta=\(c) now=\(inventory[id] ?? 0)")
+                            }
                         }
                     }
                 }
@@ -588,6 +598,7 @@ final class GameProxy {
                 if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
                     probeDoneFor.insert(id)
                     pendingProbe[s1] = "PROBE2a"
+                    DiagLog.shared.log("probe2 preItem301901=\(inventory[301901] ?? 0)")
                     nextSession = s1
                     lastInjectAt = 0
                     if let s2 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]), s2 == s1 {
@@ -799,6 +810,8 @@ final class GameProxy {
         frame += packed
         pending[session] = name
         pendingAt[session] = nowI
+        recentNames[session] = name
+        recentAt[session] = nowI
         if name == "req_barrack_train_soldier" {
             let sid = SprotoCodec.toInt(fields["soldier_id"] ?? Int64(0))
             let tt = typeOf(sid)
@@ -875,6 +888,10 @@ final class GameProxy {
                     marchLastSpeed.removeValue(forKey: bm)
                 }
             }
+        }
+        for (k, v) in recentAt where now - v > 30 {
+            recentNames.removeValue(forKey: k)
+            recentAt.removeValue(forKey: k)
         }
         let nowSec = Int64(now)
         let c = GLOBAL_CONFIG
