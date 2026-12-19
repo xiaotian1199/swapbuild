@@ -234,13 +234,20 @@ final class GameProxy {
             } else if session >= 1000000000 {
                 DiagLog.shared.log("resp unmatched s=\(session) type=\(type) len=\(plain.count)")
             } else if let nm = clientSessions.removeValue(forKey: session) {
-                if nm.contains("hospital") || nm.contains("barrack") || nm.contains("queue") || nm == "loginauth",
+                if nm.contains("hospital") || nm.contains("barrack") || nm.contains("queue") || nm == "loginauth" || nm == "req_world_march",
                    let rp = c2s.protoByName(nm), let rt = rp.response {
                     let rm = plain.isEmpty ? [String: Any]() : SprotoCodec.decode(rt, plain, 0)
                     DiagLog.shared.log("client-resp \(nm) s=\(session) \(prefix("\(rm)", 260))")
                     if nm == "loginauth" {
                         let u = SprotoCodec.toInt(rm["uid"] ?? Int64(0))
                         if u > 0 { selfUid = u }
+                    }
+                    if nm == "req_world_march", let mi = rm["march_info"] as? [String: Any] {
+                        let mid = SprotoCodec.toInt(mi["id"] ?? Int64(0))
+                        updateMarch(mi, ownerF: selfUid)
+                        if mid > 0 { marchOwner[mid] = selfUid }
+                        DiagLog.shared.log("own march from 5701 resp id=\(mid) self=\(selfUid)")
+                        tick()
                     }
                 }
             }
@@ -414,6 +421,12 @@ final class GameProxy {
                         }
                     }
                 }
+            }
+        case "notify_world_player_init":
+            if let mi = m["march_info"] as? [String: Any] {
+                let mid = SprotoCodec.toInt(mi["id"] ?? Int64(0))
+                updateMarch(mi, ownerF: selfUid)
+                if mid > 0 && selfUid > 0 { marchOwner[mid] = selfUid }
             }
         case "notify_world_marchs":
             if let arr = m["datalist"] as? [Any] {
