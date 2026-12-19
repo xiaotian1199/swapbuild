@@ -578,12 +578,11 @@ final class GameProxy {
                 if code == 0 {
                     marchFreqStreak.removeValue(forKey: mid)
                 } else if code == 8671 {
-                    let n = (marchFreqStreak[mid] ?? 0) + 1
-                    marchFreqStreak[mid] = n
-                    let wait = min(2.0, 0.25 * pow(2.0, Double(n - 1)))
+                    let gap = max(0.02, Double(GLOBAL_CONFIG.marchSpeedIntervalMs) / 1000.0)
+                    let wait = max(0.12, gap)
                     marchLastSpeed.removeValue(forKey: mid)
                     marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + wait
-                    DiagLog.shared.log("march speedup 8671 id=\(mid) backoff \(wait)s")
+                    DiagLog.shared.log("march speedup 8671 id=\(mid) retry in \(wait)s")
                 } else {
                     marchLastSpeed.removeValue(forKey: mid)
                     marchFreqStreak.removeValue(forKey: mid)
