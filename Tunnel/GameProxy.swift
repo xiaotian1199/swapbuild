@@ -67,6 +67,9 @@ final class GameProxy {
     private var marchSped: Set<Int64> = []
     private var marchSpeedBlockedUntil: [Int64: Double] = [:]
     private var pendingMarch: [Int: Int64] = [:]
+    private var pendingBuyMarch: [Int: Int64] = [:]
+    private var buyInFlight = false
+    private var lastBuyAt: Double = 0
     private var marchLastSpeed: [Int64: Double] = [:]
     private var marchFreqStreak: [Int64: Int] = [:]
     private var marchNoUidLogged = false
@@ -506,9 +509,29 @@ final class GameProxy {
             if owner != selfUid { continue }
             if let last = marchLastSpeed[id], now - last < gap { continue }
             if let bl = marchSpeedBlockedUntil[id], now < bl { continue }
+            let itemCount = inventory[301901] ?? 0
+            if itemCount <= 0 {
+                guard GLOBAL_CONFIG.marchSpeedUseDiamond else {
+                    if now - marchSendLogAt >= 5 {
+                        marchSendLogAt = now
+                        DiagLog.shared.log("march skip: no item 301901 id=\(id) diamond=off")
+                    }
+                    continue
+                }
+                if buyInFlight || now - lastBuyAt < max(gap, 0.02) { continue }
+                if let s = sendRequest("req_shop_quick_buy", ["id": Int64(301901), "count": Int64(1), "use": false]) {
+                    buyInFlight = true
+                    lastBuyAt = now
+                    pendingBuyMarch[s] = id
+                    marchLastSpeed[id] = now
+                    DiagLog.shared.log("march diamond buy id=\(id) item=301901")
+                }
+                continue
+            }
             if sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": owner]) != nil {
+                inventory[301901] = max(0, itemCount - 1)
                 marchLastSpeed[id] = now
-                DiagLog.shared.log("march speed 301901 id=\(id) owner=\(owner)")
+                DiagLog.shared.log("march speed 301901 id=\(id) owner=\(owner) leftItem=\(inventory[301901] ?? 0)")
             } else if now - marchSendLogAt >= 5 {
                 marchSendLogAt = now
                 DiagLog.shared.log("march speed send skipped id=\(id) owner=\(owner) self=\(selfUid) ready=\(loginReady) init=\(gameInitSeen) key=\(xorKey.isEmpty) pending=\(pending.count)")
@@ -578,17 +601,44 @@ final class GameProxy {
                 if code == 0 {
                     marchFreqStreak.removeValue(forKey: mid)
                 } else if code == 8671 {
+                    inventory[301901] = (inventory[301901] ?? 0) + 1
                     let gap = max(0.02, Double(GLOBAL_CONFIG.marchSpeedIntervalMs) / 1000.0)
                     let wait = max(0.12, gap)
                     marchLastSpeed.removeValue(forKey: mid)
                     marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + wait
                     DiagLog.shared.log("march speedup 8671 id=\(mid) retry in \(wait)s")
+                } else if code == 2807 {
+                    inventory[301901] = 0
+                    let gap = max(0.02, Double(GLOBAL_CONFIG.marchSpeedIntervalMs) / 1000.0)
+                    marchLastSpeed.removeValue(forKey: mid)
+                    marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + max(0.2, gap)
+                    DiagLog.shared.log("march no item (2807) id=\(mid) diamond=\(GLOBAL_CONFIG.marchSpeedUseDiamond)")
+                } else if code == 8675 {
+                    inventory[301901] = (inventory[301901] ?? 0) + 1
+                    marchEnd.removeValue(forKey: mid)
+                    marchLastSpeed.removeValue(forKey: mid)
+                    DiagLog.shared.log("march speedup 8675 ended id=\(mid)")
                 } else {
+                    inventory[301901] = (inventory[301901] ?? 0) + 1
                     marchLastSpeed.removeValue(forKey: mid)
                     marchFreqStreak.removeValue(forKey: mid)
                     marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + 60.0
                     DiagLog.shared.log("march speedup fail code=\(code) id=\(mid) wait 60s")
                 }
+            }
+        case "req_shop_quick_buy":
+            buyInFlight = false
+            let bmid = pendingBuyMarch.removeValue(forKey: session) ?? 0
+            if code == 0 {
+                inventory[301901] = (inventory[301901] ?? 0) + 1
+                DiagLog.shared.log("march diamond buy ok id=\(bmid) item=301901 count=\(inventory[301901] ?? 0)")
+            } else {
+                if bmid > 0 {
+                    marchLastSpeed.removeValue(forKey: bmid)
+                    let wait: Double = (code == 8671) ? 0.2 : 60.0
+                    marchSpeedBlockedUntil[bmid] = Date().timeIntervalSince1970 + wait
+                }
+                DiagLog.shared.log("march diamond buy fail code=\(code) id=\(bmid)")
             }
         default:
             break
@@ -647,7 +697,7 @@ final class GameProxy {
         let body = SprotoCodec.encode(reqTy, fields)
         var method = cryptMethod
         if method == 0 {
-            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup"]
+            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy"]
             method = needCrypt.contains(name) ? 1 : 0
         }
         var plain = body
@@ -737,6 +787,13 @@ final class GameProxy {
                 pending.removeValue(forKey: s)
                 pendingItems.removeValue(forKey: s)
                 pendingSpeedBid.removeValue(forKey: s)
+                if let pm = pendingMarch.removeValue(forKey: s) {
+                    marchLastSpeed.removeValue(forKey: pm)
+                }
+                if let bm = pendingBuyMarch.removeValue(forKey: s) {
+                    buyInFlight = false
+                    marchLastSpeed.removeValue(forKey: bm)
+                }
             }
         }
         let nowSec = Int64(now)

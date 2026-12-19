@@ -17,6 +17,7 @@ struct ContentView: View {
     @AppStorage("switchEnabled") private var switchEnabled = true
     @AppStorage("marchSpeedEnabled") private var marchSpeedEnabled = false
     @AppStorage("marchSpeedIntervalMs") private var marchSpeedIntervalMs = 1000
+    @AppStorage("marchSpeedUseDiamond") private var marchSpeedUseDiamond = true
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -105,6 +106,9 @@ struct ContentView: View {
             TunnelManager.shared.pushConfig()
         }
         .onChange(of: marchSpeedIntervalMs) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: marchSpeedUseDiamond) { _ in
             TunnelManager.shared.pushConfig()
         }
         .onAppear {
@@ -680,6 +684,9 @@ struct ContentView: View {
             Section {
                 Toggle("自动行军加速", isOn: $marchSpeedEnabled)
                 Text("打开后：检测到自己的行军就持续用二阶行军加速道具（301901），直到行军结束或道具用完")
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle("道具用完用钻石购买", isOn: $marchSpeedUseDiamond)
+                Text("没有 301901 道具时：先 2001 快捷购买 1 个（花钻石），再发 5703 加速；关闭则没道具就停")
                     .font(.caption).foregroundColor(.secondary)
             }
             Section {
