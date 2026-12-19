@@ -138,7 +138,6 @@ struct ContentView: View {
         .sheet(isPresented: $showImportPassword) {
             PasswordPromptView(title: "输入备份密码") { pwd in doImport(pwd: pwd) }
         }
-        }
     }
 
     private func saveLogin() {
