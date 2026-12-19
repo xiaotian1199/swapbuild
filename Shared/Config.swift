@@ -1,6 +1,6 @@
 ﻿import Foundation
 
-let TOOL_VERSION = "ios-0.115"
+let TOOL_VERSION = "ios-0.116"
 
 var GLOBAL_CONFIG = ToolConfig()
 
@@ -16,6 +16,7 @@ struct ToolConfig {
     var useDiamond: Bool = false
     var floatDot: Bool = false
     var switchEnabled: Bool = true
+    var marchSpeedEnabled: Bool = false
 
     func toDictionary() -> [String: Any] {
         return [
@@ -29,7 +30,8 @@ struct ToolConfig {
             "trainTier": trainTier,
             "useDiamond": useDiamond,
             "floatDot": floatDot,
-            "switchEnabled": switchEnabled
+            "switchEnabled": switchEnabled,
+            "marchSpeedEnabled": marchSpeedEnabled
         ]
     }
 
@@ -46,6 +48,7 @@ struct ToolConfig {
         c.useDiamond = d["useDiamond"] as? Bool ?? false
         c.floatDot = d["floatDot"] as? Bool ?? false
         c.switchEnabled = d["switchEnabled"] as? Bool ?? true
+        c.marchSpeedEnabled = d["marchSpeedEnabled"] as? Bool ?? false
         return c
     }
 
@@ -62,7 +65,8 @@ struct ToolConfig {
             trainTier: d.object(forKey: "trainTier") == nil ? 10 : max(1, min(12, d.integer(forKey: "trainTier"))),
             useDiamond: d.bool(forKey: "useDiamond"),
             floatDot: d.bool(forKey: "floatDot"),
-            switchEnabled: d.object(forKey: "switchEnabled") == nil ? true : d.bool(forKey: "switchEnabled")
+            switchEnabled: d.object(forKey: "switchEnabled") == nil ? true : d.bool(forKey: "switchEnabled"),
+            marchSpeedEnabled: d.bool(forKey: "marchSpeedEnabled")
         )
     }
 }

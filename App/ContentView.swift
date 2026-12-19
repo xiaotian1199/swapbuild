@@ -15,6 +15,7 @@ struct ContentView: View {
     @AppStorage("useDiamond") private var useDiamond = false
     @AppStorage("openGameStatus") private var openGameStatus = ""
     @AppStorage("switchEnabled") private var switchEnabled = true
+    @AppStorage("marchSpeedEnabled") private var marchSpeedEnabled = false
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -92,6 +93,9 @@ struct ContentView: View {
             if v && healEnabled { healEnabled = false }
         }
         .onChange(of: switchEnabled) { _ in
+            TunnelManager.shared.pushConfig()
+        }
+        .onChange(of: marchSpeedEnabled) { _ in
             TunnelManager.shared.pushConfig()
         }
         .onAppear {
@@ -704,6 +708,11 @@ struct ContentView: View {
                 }
                 Toggle("使用钻石", isOn: $useDiamond)
                 Text("没有加速道具时才用钻石加速").font(.caption).foregroundColor(.secondary)
+            }
+            Section {
+                Toggle("自动行军加速（二阶道具）", isOn: $marchSpeedEnabled)
+                Text("检测到自己的行军时，自动使用二阶行军加速道具（301901）；每次行军只加速一次")
+                    .font(.caption).foregroundColor(.secondary)
             }
         }
     }

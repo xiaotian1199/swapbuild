@@ -61,6 +61,12 @@ final class GameProxy {
     private var speedBlockedUntil: [Int: Double] = [:]
     private var trainBlockedUntil: [Int: Double] = [:]
     private var pendingTrainType: [Int: Int] = [:]
+    private var selfUid: Int64 = 0
+    private var marchEnd: [Int64: Int64] = [:]
+    private var marchOwner: [Int64: Int64] = [:]
+    private var marchSped: Set<Int64> = []
+    private var marchSpeedBlockedUntil: [Int64: Double] = [:]
+    private var pendingMarch: [Int: Int64] = [:]
 
     init(client: NWConnection, upstream: NWConnection, c2s: SprotoSchema, s2c: SprotoSchema) {
         self.client = client
@@ -230,6 +236,10 @@ final class GameProxy {
                    let rp = c2s.protoByName(nm), let rt = rp.response {
                     let rm = plain.isEmpty ? [String: Any]() : SprotoCodec.decode(rt, plain, 0)
                     DiagLog.shared.log("client-resp \(nm) s=\(session) \(prefix("\(rm)", 260))")
+                    if nm == "loginauth" {
+                        let u = SprotoCodec.toInt(rm["uid"] ?? Int64(0))
+                        if u > 0 { selfUid = u }
+                    }
                 }
             }
             return
@@ -403,8 +413,77 @@ final class GameProxy {
                     }
                 }
             }
+        case "notify_world_marchs":
+            if let arr = m["datalist"] as? [Any] {
+                marchEnd.removeAll()
+                marchOwner.removeAll()
+                marchSped.removeAll()
+                for x in arr { if let d = x as? [String: Any] { updateMarch(d) } }
+            }
+            if let arr = m["dellist"] as? [Any] {
+                for x in arr {
+                    if let d = x as? [String: Any] {
+                        let id = SprotoCodec.toInt(d["id"] ?? Int64(0))
+                        if id > 0 {
+                            marchEnd.removeValue(forKey: id)
+                            marchOwner.removeValue(forKey: id)
+                            marchSped.remove(id)
+                        }
+                    }
+                }
+            }
+        case "notify_world_march_add":
+            if let d = m["march"] as? [String: Any] { updateMarch(d) }
+        case "notify_world_march_update":
+            if let d = m["change"] as? [String: Any] {
+                updateMarch(d,
+                            idF: SprotoCodec.toInt(m["id"] ?? Int64(0)),
+                            ownerF: SprotoCodec.toInt(m["owner"] ?? Int64(0)))
+            }
+        case "notify_world_march_del":
+            let id = SprotoCodec.toInt(m["id"] ?? Int64(0))
+            if id > 0 {
+                marchEnd.removeValue(forKey: id)
+                marchOwner.removeValue(forKey: id)
+                marchSped.remove(id)
+            }
         default:
             break
+        }
+    }
+
+    private func updateMarch(_ d: [String: Any], idF: Int64 = 0, ownerF: Int64 = 0) {
+        var id = SprotoCodec.toInt(d["id"] ?? idF)
+        if id <= 0 { id = idF }
+        if id <= 0 { return }
+        if let o = d["owner"] {
+            let ov = SprotoCodec.toInt(o)
+            if ov > 0 { marchOwner[id] = ov }
+        } else if ownerF > 0 {
+            marchOwner[id] = ownerF
+        }
+        if let e = d["endtime"] {
+            marchEnd[id] = SprotoCodec.toInt(e)
+        }
+    }
+
+    private func speedMarches() {
+        let now = Date().timeIntervalSince1970
+        let nowSec = Int64(now)
+        if selfUid <= 0 { return }
+        for (id, end) in marchEnd {
+            if end <= nowSec {
+                marchSped.remove(id)
+                continue
+            }
+            let owner = marchOwner[id] ?? 0
+            if owner != selfUid { continue }
+            if marchSped.contains(id) { continue }
+            if let b = marchSpeedBlockedUntil[id], now < b { continue }
+            if sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": owner]) != nil {
+                marchSped.insert(id)
+                DiagLog.shared.log("march speed 301901 id=\(id) owner=\(owner)")
+            }
         }
     }
 
@@ -465,6 +544,12 @@ final class GameProxy {
         case "req_queue_ask_for_help":
             if code == 0 || code == 75 { healHelpAsked = true }
             else { lastAskHelpAt = Date().timeIntervalSince1970 }
+        case "req_world_march_speedup":
+            if let mid = pendingMarch.removeValue(forKey: session), code != 0 {
+                marchSped.remove(mid)
+                marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + 30
+                DiagLog.shared.log("march speedup fail code=\(code) id=\(mid)")
+            }
         default:
             break
         }
@@ -522,7 +607,7 @@ final class GameProxy {
         let body = SprotoCodec.encode(reqTy, fields)
         var method = cryptMethod
         if method == 0 {
-            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier"]
+            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup"]
             method = needCrypt.contains(name) ? 1 : 0
         }
         var plain = body
@@ -562,6 +647,10 @@ final class GameProxy {
             pendingItems[session] = items
             let bid = Int(SprotoCodec.toInt(fields["bid"] ?? Int64(0)))
             if bid > 0 { pendingSpeedBid[session] = bid }
+        }
+        if name == "req_world_march_speedup" {
+            let mid = SprotoCodec.toInt(fields["id"] ?? Int64(0))
+            if mid > 0 { pendingMarch[session] = mid }
         }
         upstream.send(content: Data(frame), completion: .contentProcessed { _ in })
         var extra = ""
@@ -689,6 +778,9 @@ final class GameProxy {
                     }
                 }
             }
+        }
+        if c.marchSpeedEnabled {
+            speedMarches()
         }
         if !c.trainEnabled { return }
         for b in barracks.values where b.needClaim {
