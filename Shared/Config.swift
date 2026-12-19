@@ -1,6 +1,6 @@
 ﻿import Foundation
 
-let TOOL_VERSION = "ios-0.119"
+let TOOL_VERSION = "ios-0.120"
 
 var GLOBAL_CONFIG = ToolConfig()
 
@@ -17,7 +17,7 @@ struct ToolConfig {
     var floatDot: Bool = false
     var switchEnabled: Bool = true
     var marchSpeedEnabled: Bool = false
-    var marchSpeedItemId: Int = 301901
+    var marchSpeedIntervalMs: Int = 1000
 
     func toDictionary() -> [String: Any] {
         return [
@@ -33,7 +33,7 @@ struct ToolConfig {
             "floatDot": floatDot,
             "switchEnabled": switchEnabled,
             "marchSpeedEnabled": marchSpeedEnabled,
-            "marchSpeedItemId": marchSpeedItemId
+            "marchSpeedIntervalMs": marchSpeedIntervalMs
         ]
     }
 
@@ -51,7 +51,7 @@ struct ToolConfig {
         c.floatDot = d["floatDot"] as? Bool ?? false
         c.switchEnabled = d["switchEnabled"] as? Bool ?? true
         c.marchSpeedEnabled = d["marchSpeedEnabled"] as? Bool ?? false
-        c.marchSpeedItemId = d["marchSpeedItemId"] as? Int ?? 301901
+        c.marchSpeedIntervalMs = d["marchSpeedIntervalMs"] as? Int ?? 1000
         return c
     }
 
@@ -70,7 +70,7 @@ struct ToolConfig {
             floatDot: d.bool(forKey: "floatDot"),
             switchEnabled: d.object(forKey: "switchEnabled") == nil ? true : d.bool(forKey: "switchEnabled"),
             marchSpeedEnabled: d.bool(forKey: "marchSpeedEnabled"),
-            marchSpeedItemId: d.object(forKey: "marchSpeedItemId") == nil ? 301901 : d.integer(forKey: "marchSpeedItemId")
+            marchSpeedIntervalMs: d.object(forKey: "marchSpeedIntervalMs") == nil ? 1000 : d.integer(forKey: "marchSpeedIntervalMs")
         )
     }
 }

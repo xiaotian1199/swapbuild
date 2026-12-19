@@ -16,7 +16,7 @@ struct ContentView: View {
     @AppStorage("openGameStatus") private var openGameStatus = ""
     @AppStorage("switchEnabled") private var switchEnabled = true
     @AppStorage("marchSpeedEnabled") private var marchSpeedEnabled = false
-    @AppStorage("marchSpeedItemId") private var marchSpeedItemId = 301901
+    @AppStorage("marchSpeedIntervalMs") private var marchSpeedIntervalMs = 1000
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -29,7 +29,7 @@ struct ContentView: View {
     @State private var healIntervalText = ""
     @State private var trainBatchText = ""
     @State private var trainIntervalText = ""
-    @State private var marchItemText = ""
+    @State private var marchIntervalText = ""
     @State private var accounts: [TokenStore.Account] = []
     @State private var activeAccount = ""
     @State private var showTokens = false
@@ -80,6 +80,10 @@ struct ContentView: View {
                     .background(BackgroundLayer())
                     .overlay(alignment: .bottom) { bottomBar }
                     .tabItem { Label("上号", systemImage: "person.2.fill") }
+                pageWithTitle("行军") { marchPage }
+                    .background(BackgroundLayer())
+                    .overlay(alignment: .bottom) { bottomBar }
+                    .tabItem { Label("行军", systemImage: "figure.walk") }
 #if !LOGIN_ONLY
                 pageWithTitle("设置") { settingsPage }
                     .background(BackgroundLayer())
@@ -100,7 +104,7 @@ struct ContentView: View {
         .onChange(of: marchSpeedEnabled) { _ in
             TunnelManager.shared.pushConfig()
         }
-        .onChange(of: marchSpeedItemId) { _ in
+        .onChange(of: marchSpeedIntervalMs) { _ in
             TunnelManager.shared.pushConfig()
         }
         .onAppear {
@@ -116,7 +120,7 @@ struct ContentView: View {
             healIntervalText = "\(healInterval)"
             trainBatchText = "\(trainBatch)"
             trainIntervalText = "\(trainInterval)"
-            marchItemText = "\(marchSpeedItemId)"
+            marchIntervalText = "\(marchSpeedIntervalMs)"
             refreshStatus()
         }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
@@ -671,6 +675,32 @@ struct ContentView: View {
         }
     }
 
+    private var marchPage: some View {
+        form {
+            Section {
+                Toggle("自动行军加速", isOn: $marchSpeedEnabled)
+                Text("打开后：检测到自己的行军就持续用二阶行军加速道具（301901），直到行军结束或道具用完")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section {
+                HStack {
+                    Text("最小间隔")
+                    Spacer()
+                    TextField("", text: $marchIntervalText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                        .onChange(of: marchIntervalText) { v in
+                            if let n = Int(v) { marchSpeedIntervalMs = max(0, min(600000, n)) }
+                        }
+                    Text("ms")
+                }
+                Text("每次加速请求之间的最小间隔，默认 1000ms；设小更频繁，设大更稳")
+                    .font(.caption2).foregroundColor(.secondary)
+            }
+        }
+    }
+
     private var trainPage: some View {
         form {
             Section {
@@ -714,22 +744,6 @@ struct ContentView: View {
                 }
                 Toggle("使用钻石", isOn: $useDiamond)
                 Text("没有加速道具时才用钻石加速").font(.caption).foregroundColor(.secondary)
-            }
-            Section {
-                Toggle("自动行军加速", isOn: $marchSpeedEnabled)
-                HStack {
-                    Text("加速道具 ID")
-                    Spacer()
-                    TextField("", text: $marchItemText)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
-                        .onChange(of: marchItemText) { v in
-                            if let n = Int(v) { marchSpeedItemId = max(1, n) }
-                        }
-                }
-                Text("默认 301901 = 二阶行军加速（-50%）；一阶的 ID 可在这里改（从日志 backpack 301xxx 里找）。每次行军只加速一次。")
-                    .font(.caption).foregroundColor(.secondary)
             }
         }
     }
