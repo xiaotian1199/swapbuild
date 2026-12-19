@@ -406,7 +406,9 @@ final class GameProxy {
                 }
             }
             invKnown = true
-            DiagLog.shared.log("backpack init items=\(inventory.count) 200301=\(inventory[200301] ?? -1)")
+            var bline = ""
+            for (iid, cnt) in inventory where iid >= 301000 && iid < 302000 { bline += "\(iid)=\(cnt) " }
+            DiagLog.shared.log("backpack init items=\(inventory.count) 200301=\(inventory[200301] ?? -1) 301xxx: \(bline)")
         case "notify_backpack_update":
             let typ = (m["type"] as? String) ?? ""
             if let arr = m["data"] as? [Any] {
@@ -418,6 +420,9 @@ final class GameProxy {
                             let cur = inventory[id] ?? 0
                             if typ == "del" { inventory[id] = max(0, cur - c) }
                             else if typ == "add" { inventory[id] = cur + c }
+                            if id >= 301000 && id < 302000 {
+                                DiagLog.shared.log("backpack update \(typ) id=\(id) count=\(c) now=\(inventory[id] ?? 0)")
+                            }
                         }
                     }
                 }
@@ -502,9 +507,10 @@ final class GameProxy {
             if owner != selfUid { continue }
             if marchSped.contains(id) { continue }
             if let b = marchSpeedBlockedUntil[id], now < b { continue }
-            if sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": owner]) != nil {
+            let itemId = Int64(GLOBAL_CONFIG.marchSpeedItemId)
+            if sendRequest("req_world_march_speedup", ["id": id, "itemid": itemId, "owner": owner]) != nil {
                 marchSped.insert(id)
-                DiagLog.shared.log("march speed 301901 id=\(id) owner=\(owner)")
+                DiagLog.shared.log("march speed \(itemId) id=\(id) owner=\(owner)")
             } else if now - marchSendLogAt >= 5 {
                 marchSendLogAt = now
                 DiagLog.shared.log("march speed send skipped id=\(id) owner=\(owner) self=\(selfUid) ready=\(loginReady) init=\(gameInitSeen) key=\(xorKey.isEmpty) pending=\(pending.count)")
