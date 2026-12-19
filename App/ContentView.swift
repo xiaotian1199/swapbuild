@@ -240,11 +240,16 @@ struct ContentView: View {
             if ga == gb { return a.account < b.account }
             return ga < gb
         }
+        var titles = Set<String>()
+        for a in sorted {
+            titles.insert((a.group ?? "").isEmpty ? "未分组" : (a.group ?? ""))
+        }
+        let showHeaders = titles.count >= 2
         var out: [(String?, TokenStore.Account)] = []
         var last: String? = nil
         for a in sorted {
             let title = (a.group ?? "").isEmpty ? "未分组" : (a.group ?? "")
-            if last != title { out.append((title, a)); last = title } else { out.append((nil, a)) }
+            if showHeaders && last != title { out.append((title, a)); last = title } else { out.append((nil, a)) }
         }
         return out
     }
