@@ -742,15 +742,13 @@ struct ContentView: View {
                 HStack { Text("目标王国 kid"); Spacer(); TextField("", text: $moveKidText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveKidText) { v in if let n = Int(v) { moveCityKid = n } } }
                 HStack { Text("坐标 X"); Spacer(); TextField("", text: $moveXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveXText) { v in if let n = Int(v) { moveCityX = n } } }
                 HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
-            }
-            Section {
                 DatePicker("日期时间", selection: $moveDate, displayedComponents: [.date, .hourAndMinute])
                     .environment(\.timeZone, bjTZ)
+            }
+            Section {
                 Picker("秒", selection: $moveSecond) {
                     ForEach(0..<60, id: \.self) { sv in Text(String(format: "%02d", sv)).tag(sv) }
                 }
-            }
-            Section {
                 Button {
                     confirmMoveCityTime()
                 } label: {
@@ -764,8 +762,11 @@ struct ContentView: View {
                 .alert("时间高迁", isPresented: $showMoveAlert) {
                     Button("好", role: .cancel) { }
                 } message: { Text(moveAlert) }
-            } footer: {
                 Text("点确认时间后按所选时间到点发送；期间保持 VPN 开启、游戏在线。")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
         }
     }
