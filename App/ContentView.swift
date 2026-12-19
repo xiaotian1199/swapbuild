@@ -78,14 +78,19 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            Image("AppBg").resizable().scaledToFill().ignoresSafeArea()
-            Color.black.opacity(0.10).ignoresSafeArea()
             VStack(spacing: 0) {
                 currentPage
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 tabBar
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(
+            ZStack {
+                Image("AppBg").resizable().scaledToFill().ignoresSafeArea()
+                Color.black.opacity(0.10).ignoresSafeArea()
+            }
+        )
         .onChange(of: healEnabled) { v in
             if v && trainEnabled { trainEnabled = false }
         }
@@ -740,25 +745,36 @@ struct ContentView: View {
                 HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
             }
             Section {
-                Text("选择执行时间（北京时间）").font(.footnote).foregroundColor(.secondary)
                 DatePicker("日期时间", selection: $moveDate, displayedComponents: [.date, .hourAndMinute])
                     .environment(\.timeZone, bjTZ)
                 Picker("秒", selection: $moveSecond) {
                     ForEach(0..<60, id: \.self) { sv in Text(String(format: "%02d", sv)).tag(sv) }
                 }
-                Text("当前北京时间：\(bjFormatter.string(from: nowDate))")
-                    .font(.caption2).foregroundColor(.secondary)
-                Text("已选时间：\(moveSelectedText)（北京时间）")
-                    .font(.caption).foregroundColor(.secondary)
+            } header: {
+                Text("选择执行时间（北京时间）")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("当前北京时间：\(bjFormatter.string(from: nowDate))")
+                    Text("已选时间：\(moveSelectedText)")
+                }
+                .font(.caption)
+                .foregroundColor(.secondary)
             }
             Section {
-                Button("确认时间") { confirmMoveCityTime() }
-                    .buttonStyle(.borderedProminent)
-                    .alert("时间高迁", isPresented: $showMoveAlert) {
-                        Button("好", role: .cancel) { }
-                    } message: { Text(moveAlert) }
+                Button {
+                    confirmMoveCityTime()
+                } label: {
+                    Text("确认时间")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .alert("时间高迁", isPresented: $showMoveAlert) {
+                    Button("好", role: .cancel) { }
+                } message: { Text(moveAlert) }
+            } footer: {
                 Text("点确认时间后按所选时间到点发送；期间保持 VPN 开启、游戏在线。")
-                    .font(.caption2).foregroundColor(.secondary)
             }
         }
     }
@@ -811,19 +827,25 @@ struct ContentView: View {
         HStack(spacing: 0) {
             ForEach(tabItems, id: \.tag) { item in
                 Button { selectedTab = item.tag } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.icon).font(.system(size: 18))
-                        Text(item.title).font(.system(size: 10))
+                    VStack(spacing: 4) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 20, weight: selectedTab == item.tag ? .semibold : .regular))
+                        Text(item.title)
+                            .font(.system(size: 11, weight: selectedTab == item.tag ? .semibold : .regular))
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
                     .foregroundColor(selectedTab == item.tag ? .blue : .secondary)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.top, 6)
-        .padding(.bottom, 4)
-        .background(.ultraThinMaterial)
+        .background(
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea(edges: .bottom)
+        )
         .overlay(alignment: .top) { Divider() }
     }
 
