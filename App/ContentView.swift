@@ -805,12 +805,9 @@ struct ContentView: View {
                     Text("王城").tag(1)
                     Text("联盟旗帜").tag(2)
                 }
-                if swapTargetType == 0 {
+                if swapTargetType == 0 || swapTargetType == 2 {
                     HStack { Text("目标 X"); Spacer(); TextField("", text: $swapXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: swapXText) { v in if let n = Int(v) { swapX = n } } }
                     HStack { Text("目标 Y"); Spacer(); TextField("", text: $swapYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: swapYText) { v in if let n = Int(v) { swapY = n } } }
-                }
-                if swapTargetType == 2 {
-                    HStack { Text("联盟简称"); Spacer(); TextField("", text: $swapFlagAbbr).autocorrectionDisabled().textInputAutocapitalization(.never).multilineTextAlignment(.trailing) }
                 }
                 Text("查看驻防里有没有车头（按上面 UID 名单），没有就给前往该目标的自己行军加速；日志看 swap watch/defense/speed。")
                     .font(.caption2)

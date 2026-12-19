@@ -385,6 +385,7 @@ final class GameProxy {
         } else if c.swapTargetType == 1 {
             return capitalPoint
         } else if c.swapTargetType == 2 {
+            if c.swapX > 0 && c.swapY > 0 { return (Int64(c.swapX), Int64(c.swapY)) }
             let ab = c.swapFlagAbbr.trimmingCharacters(in: .whitespacesAndNewlines)
             if !ab.isEmpty, let pt = flagPoints[ab] { return pt }
             return nil
