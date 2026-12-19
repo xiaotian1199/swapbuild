@@ -13,7 +13,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if let proto = protocolConfiguration as? NETunnelProviderProtocol,
            let dict = proto.providerConfiguration?["config"] as? [String: Any] {
             GLOBAL_CONFIG = ToolConfig.fromDictionary(dict)
-            DiagLog.shared.log("config loaded heal=\(GLOBAL_CONFIG.healEnabled) train=\(GLOBAL_CONFIG.trainEnabled) useDiamond=\(GLOBAL_CONFIG.useDiamond)")
+            DiagLog.shared.log("config loaded heal=\(GLOBAL_CONFIG.healEnabled) train=\(GLOBAL_CONFIG.trainEnabled) useDiamond=\(GLOBAL_CONFIG.useDiamond) march=\(GLOBAL_CONFIG.marchSpeedEnabled)")
         }
         if let c2s = SprotoParser.load(bundle: Bundle.main, name: "game_proto_c2s.spb") {
             DiagLog.shared.log("c2s schema types=\(c2s.types.count) protocols=\(c2s.protocols.count)")
@@ -125,7 +125,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
             GLOBAL_CONFIG = ToolConfig.fromDictionary(dict)
-            DiagLog.shared.log("config updated heal=\(GLOBAL_CONFIG.healEnabled) train=\(GLOBAL_CONFIG.trainEnabled)")
+            DiagLog.shared.log("config updated heal=\(GLOBAL_CONFIG.healEnabled) train=\(GLOBAL_CONFIG.trainEnabled) march=\(GLOBAL_CONFIG.marchSpeedEnabled)")
         }
         completionHandler?(Data("ok".utf8))
     }

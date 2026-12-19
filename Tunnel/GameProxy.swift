@@ -67,6 +67,8 @@ final class GameProxy {
     private var marchSped: Set<Int64> = []
     private var marchSpeedBlockedUntil: [Int64: Double] = [:]
     private var pendingMarch: [Int: Int64] = [:]
+    private var marchNoUidLogged = false
+    private var marchSendLogAt: Double = 0
 
     init(client: NWConnection, upstream: NWConnection, c2s: SprotoSchema, s2c: SprotoSchema) {
         self.client = client
@@ -465,12 +467,19 @@ final class GameProxy {
         if let e = d["endtime"] {
             marchEnd[id] = SprotoCodec.toInt(e)
         }
+        DiagLog.shared.log("march track id=\(id) owner=\(marchOwner[id] ?? 0) end=\(marchEnd[id] ?? 0) self=\(selfUid)")
     }
 
     private func speedMarches() {
         let now = Date().timeIntervalSince1970
         let nowSec = Int64(now)
-        if selfUid <= 0 { return }
+        if selfUid <= 0 {
+            if !marchEnd.isEmpty && !marchNoUidLogged {
+                marchNoUidLogged = true
+                DiagLog.shared.log("march speed skipped: self uid unknown, marches=\(marchEnd.count)")
+            }
+            return
+        }
         for (id, end) in marchEnd {
             if end <= nowSec {
                 marchSped.remove(id)
@@ -483,6 +492,9 @@ final class GameProxy {
             if sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": owner]) != nil {
                 marchSped.insert(id)
                 DiagLog.shared.log("march speed 301901 id=\(id) owner=\(owner)")
+            } else if now - marchSendLogAt >= 5 {
+                marchSendLogAt = now
+                DiagLog.shared.log("march speed send skipped id=\(id) owner=\(owner) self=\(selfUid) ready=\(loginReady) init=\(gameInitSeen) key=\(xorKey.isEmpty) pending=\(pending.count)")
             }
         }
     }
