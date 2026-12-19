@@ -1,6 +1,6 @@
 ﻿import Foundation
 
-let TOOL_VERSION = "ios-0.127"
+let TOOL_VERSION = "ios-0.128"
 
 var GLOBAL_CONFIG = ToolConfig()
 

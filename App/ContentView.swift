@@ -704,6 +704,10 @@ struct ContentView: View {
                     Text("I: 5703 itemid=200301").tag(9)
                     Text("J: 5703 连发两条(不同session)").tag(10)
                     Text("K: 同session 2秒后重发").tag(11)
+                    Text("L: 5703 itemid=-301901").tag(12)
+                    Text("M: 2001 count=1 use=true").tag(13)
+                    Text("N: 5703 itemid=999999999").tag(14)
+                    Text("O: 5703 owner=0").tag(15)
                 }
                 .onChange(of: marchProbe) { _ in
                     TunnelManager.shared.pushConfig()

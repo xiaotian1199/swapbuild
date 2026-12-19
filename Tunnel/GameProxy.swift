@@ -600,6 +600,14 @@ final class GameProxy {
             }
             return
         }
+        if mode == 13 {
+            if !probeBuyDone, let s = sendRequest("req_shop_quick_buy", ["id": Int64(301901), "count": Int64(1), "use": true]) {
+                probeBuyDone = true
+                pendingProbe[s] = "PROBE13"
+                DiagLog.shared.log("probe13 quickbuy use=true sent")
+            }
+            return
+        }
         if mode == 3 || mode == 4 {
             if !probeBuyDone {
                 probeBuyDone = true
@@ -644,6 +652,19 @@ final class GameProxy {
                     probeDoneFor.insert(id)
                     pendingProbe[s] = "PROBE\(mode)"
                     DiagLog.shared.log("probe\(mode) itemid=\(iid) sent march=\(id)")
+                }
+            } else if mode == 12 || mode == 14 {
+                let iid: Int64 = (mode == 12) ? -301901 : 999999999
+                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": iid, "owner": selfUid]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s] = "PROBE\(mode)"
+                    DiagLog.shared.log("probe\(mode) itemid=\(iid) sent march=\(id)")
+                }
+            } else if mode == 15 {
+                if let s = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": Int64(0)]) {
+                    probeDoneFor.insert(id)
+                    pendingProbe[s] = "PROBE15"
+                    DiagLog.shared.log("probe15 owner=0 itemid=301901 sent march=\(id)")
                 }
             } else if mode == 10 {
                 if let s1 = sendRequest("req_world_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
