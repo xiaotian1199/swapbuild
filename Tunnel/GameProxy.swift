@@ -78,6 +78,8 @@ final class GameProxy {
     private var homeKid: Int64 = 0
     private var cityKid: Int64 = 0
     private var lastMoveCmd = 0
+    private var pendingMoveCity: ToolConfig? = nil
+    private var pendingMoveAt: Double = 0
     private var recentNames: [Int: String] = [:]
     private var recentAt: [Int: Double] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
@@ -903,7 +905,22 @@ final class GameProxy {
         let nowSec = Int64(now)
         let c = GLOBAL_CONFIG
         if c.moveCityCmd != lastMoveCmd, loginReady, gameInitSeen, !xorKey.isEmpty {
-            if performMoveCity(c) { lastMoveCmd = c.moveCityCmd }
+            lastMoveCmd = c.moveCityCmd
+            pendingMoveCity = c
+            pendingMoveAt = c.moveCityAt
+            if pendingMoveAt > 0 {
+                DiagLog.shared.log("movecity scheduled at \(pendingMoveAt) (in \(Int(pendingMoveAt - now))s) mode=\(c.moveCityMode) kid=\(c.moveCityKid) x=\(c.moveCityX) y=\(c.moveCityY)")
+            }
+        }
+        if let pc = pendingMoveCity, now >= pendingMoveAt {
+            if performMoveCity(pc) {
+                pendingMoveCity = nil
+                pendingMoveAt = 0
+            } else if now > pendingMoveAt + 300 {
+                DiagLog.shared.log("movecity timeout: not ready after wait")
+                pendingMoveCity = nil
+                pendingMoveAt = 0
+            }
         }
         if c.healEnabled {
             let pendingHeal = pending.values.contains("req_hospital_heal_soldier")

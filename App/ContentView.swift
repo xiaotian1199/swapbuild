@@ -23,6 +23,7 @@ struct ContentView: View {
     @AppStorage("moveCityX") private var moveCityX = 0
     @AppStorage("moveCityY") private var moveCityY = 0
     @AppStorage("moveCityCmd") private var moveCityCmd = 0
+    @AppStorage("moveCityAt") private var moveCityAt = 0.0
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -39,6 +40,9 @@ struct ContentView: View {
     @State private var moveKidText = ""
     @State private var moveXText = ""
     @State private var moveYText = ""
+    @State private var moveScheduled = false
+    @State private var moveCityAtDate = Date()
+    @State private var moveSecText = "0"
     @State private var accounts: [TokenStore.Account] = []
     @State private var activeAccount = ""
     @State private var showTokens = false
@@ -711,12 +715,34 @@ struct ContentView: View {
                 HStack { Text("目标王国 kid"); Spacer(); TextField("", text: $moveKidText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveKidText) { v in if let n = Int(v) { moveCityKid = n } } }
                 HStack { Text("坐标 X"); Spacer(); TextField("", text: $moveXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveXText) { v in if let n = Int(v) { moveCityX = n } } }
                 HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
-                Button("立即高迁") {
+                Toggle("定时执行", isOn: $moveScheduled)
+                if moveScheduled {
+                    DatePicker("时间", selection: $moveCityAtDate, displayedComponents: [.date, .hourAndMinute])
+                    HStack {
+                        Text("秒")
+                        Spacer()
+                        TextField("0", text: $moveSecText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 60)
+                    }
+                    Text("按手机本地时间；会等到该时刻再发送（需保持 VPN/游戏在线）")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+                Button(moveScheduled ? "定时高迁" : "立即高迁") {
+                    if moveScheduled {
+                        let cal = Calendar.current
+                        var comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: moveCityAtDate)
+                        comps.second = max(0, min(59, Int(moveSecText) ?? 0))
+                        moveCityAt = cal.date(from: comps)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
+                    } else {
+                        moveCityAt = 0
+                    }
                     moveCityCmd += 1
                     TunnelManager.shared.pushConfig()
                 }
                 .buttonStyle(.borderedProminent)
-                Text("需在游戏内进入世界地图、登录完成后点；结果看日志 movecity send/resp")
+                Text("需在游戏内进入世界地图、登录完成后点；结果看日志 movecity scheduled/send/resp")
                     .font(.caption2).foregroundColor(.secondary)
             }
         }
