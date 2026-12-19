@@ -24,7 +24,6 @@ struct ContentView: View {
     @AppStorage("moveCityY") private var moveCityY = 0
     @AppStorage("moveCityCmd") private var moveCityCmd = 0
     @AppStorage("moveCityAt") private var moveCityAt = 0.0
-    @AppStorage("moveTimeText") private var moveTimeText = ""
     @State private var status = "未连接"
     @State private var logText = ""
     @State private var logCopied = false
@@ -43,6 +42,10 @@ struct ContentView: View {
     @State private var moveYText = ""
     @State private var moveAlert = ""
     @State private var showMoveAlert = false
+    @State private var moveDate = Date().addingTimeInterval(60)
+    @State private var moveSecond = 0
+    @State private var nowDate = Date()
+    @State private var selectedTab = 2
     @State private var accounts: [TokenStore.Account] = []
     @State private var activeAccount = ""
     @State private var showTokens = false
@@ -78,31 +81,9 @@ struct ContentView: View {
             Image("AppBg").resizable().scaledToFill().ignoresSafeArea()
             Color.black.opacity(0.10).ignoresSafeArea()
             VStack(spacing: 0) {
-            TabView {
-#if !LOGIN_ONLY
-                pageWithTitle("治疗") { healPage }
-                    .background(BackgroundLayer())
-                    .overlay(alignment: .bottom) { bottomBar }
-                    .tabItem { Label("治疗", systemImage: "cross.case") }
-                pageWithTitle("练兵") { trainPage }
-                    .background(BackgroundLayer())
-                    .overlay(alignment: .bottom) { bottomBar }
-                    .tabItem { Label("练兵", systemImage: "figure.strengthtraining.traditional") }
-#endif
-                pageWithTitle("上号") { accountPage }
-                    .background(BackgroundLayer())
-                    .overlay(alignment: .bottom) { bottomBar }
-                    .tabItem { Label("上号", systemImage: "person.2.fill") }
-                pageWithTitle("行军") { marchPage }
-                    .background(BackgroundLayer())
-                    .overlay(alignment: .bottom) { bottomBar }
-                    .tabItem { Label("行军", systemImage: "figure.walk") }
-#if !LOGIN_ONLY
-                pageWithTitle("设置") { settingsPage }
-                    .background(BackgroundLayer())
-                    .overlay(alignment: .bottom) { bottomBar }
-                    .tabItem { Label("设置", systemImage: "gearshape") }
-#endif
+                currentPage
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                tabBar
             }
         }
         .onChange(of: healEnabled) { v in
@@ -144,6 +125,7 @@ struct ContentView: View {
         }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             refreshStatus()
+            nowDate = Date()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in VideoBackgroundView.resume() }
         .toolbar {
@@ -694,39 +676,40 @@ struct ContentView: View {
         }
     }
 
-    private func sendMoveCity() {
-        let txt = moveTimeText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if txt.isEmpty {
-            moveCityAt = 0
-        } else {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.timeZone = TimeZone(identifier: "Asia/Shanghai")
-            f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
-            var d = f.date(from: txt)
-            if d == nil {
-                f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-                d = f.date(from: txt)
-            }
-            guard let dd = d else {
-                moveAlert = "时间格式不对，请用 2026-12-19 23:30:00 或 2026-12-19 23:30:00.500（北京时间）"
-                showMoveAlert = true
-                return
-            }
-            let ts = dd.timeIntervalSince1970
-            if ts <= Date().timeIntervalSince1970 + 1.0 {
-                let df = DateFormatter()
-                df.locale = Locale(identifier: "en_US_POSIX")
-                df.timeZone = TimeZone(identifier: "Asia/Shanghai")
-                df.dateFormat = "yyyy-MM-dd HH:mm:ss"
-                moveAlert = "时间必须晚于现在（当前北京时间 \(df.string(from: Date()))），已取消发送"
-                showMoveAlert = true
-                return
-            }
-            moveCityAt = ts
+    private var bjTZ: TimeZone { TimeZone(identifier: "Asia/Shanghai") ?? .current }
+
+    private var bjFormatter: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = bjTZ
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f
+    }
+
+    private var moveSelectedDate: Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = bjTZ
+        var comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: moveDate)
+        comps.second = max(0, min(59, moveSecond))
+        return cal.date(from: comps) ?? moveDate.addingTimeInterval(Double(moveSecond))
+    }
+
+    private var moveSelectedText: String { bjFormatter.string(from: moveSelectedDate) }
+
+    private func confirmMoveCityTime() {
+        let target = moveSelectedDate
+        let ts = target.timeIntervalSince1970
+        let now = Date().timeIntervalSince1970
+        if ts <= now + 1.0 {
+            moveAlert = "请选择晚于现在的时间（当前北京时间 \(bjFormatter.string(from: Date()))）"
+            showMoveAlert = true
+            return
         }
+        moveCityAt = ts
         moveCityCmd += 1
         TunnelManager.shared.pushConfig()
+        moveAlert = "成功设置：将在 \(bjFormatter.string(from: target))（北京时间）执行高迁"
+        showMoveAlert = true
     }
 
     private var marchPage: some View {
@@ -739,8 +722,14 @@ struct ContentView: View {
                 Text("没有 301901 道具时：自动 2001 批量购买再发 5703 加速；关闭则没道具就停")
                     .font(.caption).foregroundColor(.secondary)
             }
+        }
+    }
+
+    private var moveCityPage: some View {
+        form {
             Section {
-                Text("定点高迁（使用高级迁城道具，服务器扣除）").font(.footnote).foregroundColor(.secondary)
+                Text("定点高迁（使用高级迁城道具 610104，服务器扣除）")
+                    .font(.footnote).foregroundColor(.secondary)
                 Picker("模式", selection: $moveCityMode) {
                     Text("自动").tag(0)
                     Text("当前王国").tag(1)
@@ -750,26 +739,93 @@ struct ContentView: View {
                 HStack { Text("目标王国 kid"); Spacer(); TextField("", text: $moveKidText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveKidText) { v in if let n = Int(v) { moveCityKid = n } } }
                 HStack { Text("坐标 X"); Spacer(); TextField("", text: $moveXText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveXText) { v in if let n = Int(v) { moveCityX = n } } }
                 HStack { Text("坐标 Y"); Spacer(); TextField("", text: $moveYText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90).onChange(of: moveYText) { v in if let n = Int(v) { moveCityY = n } } }
-                HStack {
-                    Text("时间")
-                    Spacer()
-                    TextField("留空=立即", text: $moveTimeText)
-                        .font(.system(size: 13, design: .monospaced))
-                        .multilineTextAlignment(.trailing)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
+            }
+            Section {
+                Text("选择执行时间（北京时间）").font(.footnote).foregroundColor(.secondary)
+                DatePicker("日期时间", selection: $moveDate, displayedComponents: [.date, .hourAndMinute])
+                    .environment(\.timeZone, bjTZ)
+                Picker("秒", selection: $moveSecond) {
+                    ForEach(0..<60, id: \.self) { sv in Text(String(format: "%02d", sv)).tag(sv) }
                 }
-                Text("北京时间格式：2026-12-19 23:30:00 或带毫秒 2026-12-19 23:30:00.500；留空=立即执行")
+                Text("当前北京时间：\(bjFormatter.string(from: nowDate))")
                     .font(.caption2).foregroundColor(.secondary)
-                Button("时间高迁") { sendMoveCity() }
+                Text("已选时间：\(moveSelectedText)（北京时间）")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section {
+                Button("确认时间") { confirmMoveCityTime() }
                     .buttonStyle(.borderedProminent)
-                    .alert("高迁时间", isPresented: $showMoveAlert) {
+                    .alert("时间高迁", isPresented: $showMoveAlert) {
                         Button("好", role: .cancel) { }
                     } message: { Text(moveAlert) }
-                Text("需在游戏内进入世界地图、登录完成后点；结果看日志 movecity scheduled/send/resp")
+                Text("点确认时间后按所选时间到点发送；期间保持 VPN 开启、游戏在线。")
                     .font(.caption2).foregroundColor(.secondary)
             }
         }
+    }
+
+    @ViewBuilder
+    private var currentPage: some View {
+        switch selectedTab {
+#if !LOGIN_ONLY
+        case 0:
+            pageWithTitle("治疗") { healPage }
+                .background(BackgroundLayer())
+                .overlay(alignment: .bottom) { bottomBar }
+        case 1:
+            pageWithTitle("练兵") { trainPage }
+                .background(BackgroundLayer())
+                .overlay(alignment: .bottom) { bottomBar }
+#endif
+        case 2:
+            pageWithTitle("上号") { accountPage }
+                .background(BackgroundLayer())
+                .overlay(alignment: .bottom) { bottomBar }
+        case 3:
+            pageWithTitle("行军") { marchPage }
+                .background(BackgroundLayer())
+                .overlay(alignment: .bottom) { bottomBar }
+        case 4:
+            pageWithTitle("高迁") { moveCityPage }
+                .background(BackgroundLayer())
+                .overlay(alignment: .bottom) { bottomBar }
+#if !LOGIN_ONLY
+        case 5:
+            pageWithTitle("设置") { settingsPage }
+                .background(BackgroundLayer())
+                .overlay(alignment: .bottom) { bottomBar }
+#endif
+        default:
+            EmptyView()
+        }
+    }
+
+    private var tabItems: [(tag: Int, title: String, icon: String)] {
+#if LOGIN_ONLY
+        return [(2, "上号", "person.2.fill"), (3, "行军", "figure.walk"), (4, "高迁", "mappin.and.ellipse")]
+#else
+        return [(0, "治疗", "cross.case"), (1, "练兵", "figure.strengthtraining.traditional"), (2, "上号", "person.2.fill"), (3, "行军", "figure.walk"), (4, "高迁", "mappin.and.ellipse"), (5, "设置", "gearshape")]
+#endif
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(tabItems, id: \.tag) { item in
+                Button { selectedTab = item.tag } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.icon).font(.system(size: 18))
+                        Text(item.title).font(.system(size: 10))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .foregroundColor(selectedTab == item.tag ? .blue : .secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var trainPage: some View {
