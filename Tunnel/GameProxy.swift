@@ -392,10 +392,10 @@ final class GameProxy {
         return nil
     }
 
-    private func handleFortDefenses(_ m: [String: Any]) {
+    private func evaluateDefense(_ marches: Any?, captain: Int64) {
         let now = Date().timeIntervalSince1970
         var owners = Set<Int64>()
-        if let arr = m["marches"] as? [Any] {
+        if let arr = marches as? [Any] {
             for x in arr {
                 if let d = x as? [String: Any] {
                     let o = SprotoCodec.toInt(d["owner"] ?? Int64(0))
@@ -403,13 +403,23 @@ final class GameProxy {
                 }
             }
         }
-        let cap = SprotoCodec.toInt(m["captain"] ?? Int64(0))
-        if cap > 0 { owners.insert(cap) }
+        if captain > 0 { owners.insert(captain) }
         let heads = swapHeadSet(GLOBAL_CONFIG)
+        if heads.isEmpty {
+            swapNoHead = false
+            swapDefenseAt = now
+            DiagLog.shared.log("swap defense owners=\(owners.count) headsEmpty=true")
+            return
+        }
         let found = !owners.isDisjoint(with: heads)
         swapNoHead = !found
         swapDefenseAt = now
         DiagLog.shared.log("swap defense owners=\(owners.map { String($0) }.joined(separator: ",")) headsFound=\(found)")
+    }
+
+    private func handleFortDefenses(_ m: [String: Any]) {
+        let cap = SprotoCodec.toInt(m["captain"] ?? Int64(0))
+        evaluateDefense(m["marches"], captain: cap)
     }
 
     private func swapTick(now: Double, _ c: ToolConfig) {
@@ -423,8 +433,15 @@ final class GameProxy {
         if now - swapWatchAt >= 1.2 {
             swapWatchAt = now
             let pt: [String: Any] = ["x": tp.0, "y": tp.1]
+            let kid = cityKid > 0 ? cityKid : homeKid
             if sendRequest("watch_world_fort_defenses", ["point": pt]) != nil {
                 DiagLog.shared.log("swap watch point=\(tp.0),\(tp.1)")
+            }
+            if let s = sendRequest("req_world_fort_info", ["point": pt, "kid": kid]) {
+                recentNames[s] = "req_world_fort_info"
+            } else if now - swapTargetMissLogged >= 5 {
+                swapTargetMissLogged = now
+                DiagLog.shared.log("swap fort_info send skipped pending=\(pending.count) ready=\(loginReady)")
             }
         }
         if swapDefenseAt > 0, now - swapDefenseAt <= 6, swapNoHead {
@@ -439,6 +456,9 @@ final class GameProxy {
                     DiagLog.shared.log("swap speed 301901 id=\(mid)")
                 }
             }
+        } else if swapDefenseAt == 0, now - swapTargetMissLogged >= 5 {
+            swapTargetMissLogged = now
+            DiagLog.shared.log("swap waiting for defense data point=\(tp.0),\(tp.1)")
         }
     }
 
@@ -790,6 +810,9 @@ final class GameProxy {
             else { lastAskHelpAt = Date().timeIntervalSince1970 }
         case "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point":
             DiagLog.shared.log("movecity resp \(name) code=\(code) \(prefix("\(m)", 140))")
+        case "req_world_fort_info":
+            let cap = SprotoCodec.toInt(m["captain"] ?? Int64(0))
+            evaluateDefense(m["marches"], captain: cap)
         case "req_world_march_speedup":
             if let mid = pendingMarch.removeValue(forKey: session) {
                 let nowT = Date().timeIntervalSince1970
@@ -900,7 +923,7 @@ final class GameProxy {
         let body = SprotoCodec.encode(reqTy, fields)
         var method = cryptMethod
         if method == 0 {
-            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy", "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point"]
+            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy", "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point", "watch_world_fort_defenses", "req_world_fort_info", "req_world_fort_info_client_watch"]
             method = needCrypt.contains(name) ? 1 : 0
         }
         var plain = body
