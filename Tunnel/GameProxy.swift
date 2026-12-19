@@ -68,6 +68,7 @@ final class GameProxy {
     private var marchSpeedBlockedUntil: [Int64: Double] = [:]
     private var pendingMarch: [Int: Int64] = [:]
     private var marchLastSpeed: [Int64: Double] = [:]
+    private var marchFreqStreak: [Int64: Int] = [:]
     private var marchNoUidLogged = false
     private var marchSendLogAt: Double = 0
 
@@ -573,11 +574,22 @@ final class GameProxy {
             if code == 0 || code == 75 { healHelpAsked = true }
             else { lastAskHelpAt = Date().timeIntervalSince1970 }
         case "req_world_march_speedup":
-            if let mid = pendingMarch.removeValue(forKey: session), code != 0 {
-                marchLastSpeed.removeValue(forKey: mid)
-                let wait: Double = (code == 8671) ? 2.0 : 60.0
-                marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + wait
-                DiagLog.shared.log("march speedup fail code=\(code) id=\(mid) wait \(Int(wait))s")
+            if let mid = pendingMarch.removeValue(forKey: session) {
+                if code == 0 {
+                    marchFreqStreak.removeValue(forKey: mid)
+                } else if code == 8671 {
+                    let n = (marchFreqStreak[mid] ?? 0) + 1
+                    marchFreqStreak[mid] = n
+                    let wait = min(2.0, 0.25 * pow(2.0, Double(n - 1)))
+                    marchLastSpeed.removeValue(forKey: mid)
+                    marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + wait
+                    DiagLog.shared.log("march speedup 8671 id=\(mid) backoff \(wait)s")
+                } else {
+                    marchLastSpeed.removeValue(forKey: mid)
+                    marchFreqStreak.removeValue(forKey: mid)
+                    marchSpeedBlockedUntil[mid] = Date().timeIntervalSince1970 + 60.0
+                    DiagLog.shared.log("march speedup fail code=\(code) id=\(mid) wait 60s")
+                }
             }
         default:
             break
