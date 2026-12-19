@@ -645,7 +645,7 @@ final class GameProxy {
             let bmid = pendingBuyMarch.removeValue(forKey: session) ?? 0
             let bcnt = pendingBuyCount.removeValue(forKey: session) ?? 1
             if code == 0 {
-                inventory[301901] = (inventory[301901] ?? 0) + bcnt
+                inventory[301901] = (inventory[301901] ?? 0) + Int64(bcnt)
                 buyFallbackOne = false
                 DiagLog.shared.log("march diamond buy ok id=\(bmid) item=301901 x\(bcnt) count=\(inventory[301901] ?? 0)")
             } else if bcnt > 1 {
