@@ -75,6 +75,10 @@ final class GameProxy {
     private var marchNextAllowedAt: [Int64: Double] = [:]
     private var marchAttemptAt: [Int64: Double] = [:]
     private var marchServerGap: Double = 0.18
+    private var supremacyEnd: [Int64: Int64] = [:]
+    private var supremacyOwner: [Int64: Int64] = [:]
+    private var supremacyLastSpeed: [Int64: Double] = [:]
+    private var supremacyBlockedUntil: [Int64: Double] = [:]
     private var homeKid: Int64 = 0
     private var cityKid: Int64 = 0
     private var lastMoveCmd = 0
@@ -366,6 +370,47 @@ final class GameProxy {
         DiagLog.shared.log("mergeWounds total=\(wounded.values.reduce(0, +)) types=\(wounded.count)")
     }
 
+    private func supUpdateMarch(_ d: [String: Any], idF: Int64 = 0) {
+        var id = SprotoCodec.toInt(d["id"] ?? idF)
+        if id <= 0 { id = idF }
+        if id <= 0 { return }
+        if let o = d["owner"] {
+            let ov = SprotoCodec.toInt(o)
+            if ov > 0 { supremacyOwner[id] = ov }
+        }
+        if let e = d["endtime"] { supremacyEnd[id] = SprotoCodec.toInt(e) }
+        DiagLog.shared.log("supremacy march id=\(id) owner=\(supremacyOwner[id] ?? 0) end=\(supremacyEnd[id] ?? 0) self=\(selfUid)")
+    }
+
+    private func speedSupremacyMarches() {
+        let now = Date().timeIntervalSince1970
+        let nowSec = Int64(now)
+        let c = GLOBAL_CONFIG
+        let gap = max(0.05, Double(c.marchSpeedIntervalMs) / 1000.0, marchServerGap)
+        for (id, end) in supremacyEnd {
+            if end <= nowSec {
+                supremacyLastSpeed.removeValue(forKey: id)
+                continue
+            }
+            let owner = supremacyOwner[id] ?? 0
+            if owner != selfUid { continue }
+            if let b = supremacyBlockedUntil[id], now < b { continue }
+            if let ls = supremacyLastSpeed[id], now - ls < gap { continue }
+            if (inventory[301901] ?? 0) <= 0 {
+                if now - marchSendLogAt >= 5 {
+                    marchSendLogAt = now
+                    DiagLog.shared.log("supremacy skip: no item 301901 id=\(id)")
+                }
+                continue
+            }
+            if let s = sendRequest("req_supremacy_war_march_speedup", ["id": id, "itemid": Int64(301901), "owner": selfUid]) {
+                supremacyLastSpeed[id] = now
+                pendingMarch[s] = id
+                DiagLog.shared.log("supremacy speed 301901 id=\(id)")
+            }
+        }
+    }
+
     private func onNotify(_ name: String, _ m: [String: Any]) {
         let now = Date().timeIntervalSince1970
         if name == "notify_base_info", let k = m["kid"] {
@@ -514,6 +559,35 @@ final class GameProxy {
                 marchEnd.removeValue(forKey: id)
                 marchOwner.removeValue(forKey: id)
                 marchSped.remove(id)
+            }
+        case "notify_supremacy_war_marchs":
+            if let arr = m["datalist"] as? [Any] {
+                supremacyEnd.removeAll()
+                supremacyOwner.removeAll()
+                for x in arr { if let d = x as? [String: Any] { supUpdateMarch(d) } }
+            }
+            if let arr = m["dellist"] as? [Any] {
+                for x in arr {
+                    if let d = x as? [String: Any] {
+                        let id = SprotoCodec.toInt(d["id"] ?? Int64(0))
+                        if id > 0 {
+                            supremacyEnd.removeValue(forKey: id)
+                            supremacyOwner.removeValue(forKey: id)
+                        }
+                    }
+                }
+            }
+        case "notify_supremacy_war_march_add", "notify_supremacy_war_player_march_add":
+            if let d = m["march"] as? [String: Any] { supUpdateMarch(d) }
+        case "notify_supremacy_war_march_update", "notify_supremacy_war_player_march_update":
+            if let d = m["change"] as? [String: Any] {
+                supUpdateMarch(d, idF: SprotoCodec.toInt(m["id"] ?? Int64(0)))
+            }
+        case "notify_supremacy_war_march_del", "notify_supremacy_war_player_march_del":
+            let id = SprotoCodec.toInt(m["id"] ?? Int64(0))
+            if id > 0 {
+                supremacyEnd.removeValue(forKey: id)
+                supremacyOwner.removeValue(forKey: id)
             }
         default:
             break
@@ -684,6 +758,22 @@ final class GameProxy {
         case "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point":
             DiagLog.shared.log("movecity resp \(name) code=\(code) \(prefix("\(m)", 140))")
 
+        case "req_supremacy_war_march_speedup":
+            if let mid = pendingMarch.removeValue(forKey: session) {
+                let nowT = Date().timeIntervalSince1970
+                if code == 0 {
+                    marchServerGap = max(0.10, marchServerGap * 0.96)
+                } else if code == 8671 {
+                    marchServerGap = min(0.60, max(0.12, marchServerGap * 1.15))
+                    supremacyBlockedUntil[mid] = nowT + 0.25
+                    supremacyLastSpeed.removeValue(forKey: mid)
+                    DiagLog.shared.log("supremacy speed 8671 id=\(mid)")
+                } else {
+                    supremacyBlockedUntil[mid] = nowT + 5.0
+                    supremacyLastSpeed.removeValue(forKey: mid)
+                    DiagLog.shared.log("supremacy speed fail code=\(code) id=\(mid)")
+                }
+            }
         case "req_world_march_speedup":
             if let mid = pendingMarch.removeValue(forKey: session) {
                 let nowT = Date().timeIntervalSince1970
@@ -794,7 +884,7 @@ final class GameProxy {
         let body = SprotoCodec.encode(reqTy, fields)
         var method = cryptMethod
         if method == 0 {
-            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy", "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point"]
+            let needCrypt: Set<String> = ["req_barrack_train_soldier", "req_barrack_upgrade_soldier", "req_barrack_speed_up", "req_hospital_heal_soldier", "req_hospital_speed_up", "req_building_queue_speed", "req_queue_ask_for_help", "req_alliance_help_all", "req_barrack_recruit_soldier", "req_world_march_speedup", "req_shop_quick_buy", "req_supremacy_war_march_speedup", "req_world_move_city", "req_world_gohome_to_point", "req_world_wormhole_jumping_to_point"]
             method = needCrypt.contains(name) ? 1 : 0
         }
         var plain = body
@@ -1019,6 +1109,7 @@ final class GameProxy {
         }
         if c.marchSpeedEnabled {
             speedMarches()
+            speedSupremacyMarches()
         }
         if !c.trainEnabled { return }
         for b in barracks.values where b.needClaim {
